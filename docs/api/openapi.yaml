@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: StreetLens Spring Boot API
-  version: 2.1.0
-  description: Complete contract-first OpenAPI specification for StreetLens (Java 21 + Spring Boot 3.x)
+  version: 2.2.0
+  description: Complete OpenAPI 3.0.3 specification for StreetLens (Java 21 + Spring Boot 3.x)
 servers:
   - url: /api/v1
 components:
@@ -20,8 +20,8 @@ components:
           type: object
           required: [code, message, details]
           properties:
-            code: { type: string, example: VALIDATION_ERROR }
-            message: { type: string, example: Invalid request payload }
+            code: { type: string }
+            message: { type: string }
             details:
               type: array
               items: { type: string }
@@ -35,166 +35,193 @@ components:
 paths:
   /health:
     get:
-      summary: Liveness check
-      responses:
-        '200': { description: Service alive }
+      operationId: sysHealth
+      responses: { '200': { description: OK } }
   /ready:
     get:
-      summary: Readiness check (DB connectivity)
-      responses:
-        '200': { description: Ready }
+      operationId: sysReady
+      responses: { '200': { description: Ready } }
   /config:
     get:
-      summary: Public app configuration
-      responses:
-        '200': { description: Configuration object }
-  /auth/firebase-exchange:
-    post:
-      summary: Exchange Firebase ID token for StreetLens tokens
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [idToken]
-              properties:
-                idToken: { type: string }
-      responses:
-        '200':
-          description: Tokens issued
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
-        '401':
-          description: Invalid Firebase ID token
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
+      operationId: sysConfig
+      responses: { '200': { description: Config } }
   /auth/otp/request:
     post:
-      summary: Request Email OTP (anti-enumeration 202)
-      responses:
-        '202': { description: Accepted }
-        '429': { description: Cooldown or rate limit }
+      operationId: authOtpRequest
+      responses: { '202': { description: Accepted }, '429': { description: Rate limited } }
   /auth/otp/verify:
     post:
-      summary: Verify 6-digit Email OTP
+      operationId: authOtpVerify
       responses:
-        '200':
-          description: Tokens issued
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
-        '400': { description: Invalid or expired OTP }
+        '200': { description: Tokens issued, content: { application/json: { schema: { $ref: '#/components/schemas/AuthTokensResponse' } } } }
+        '400': { description: Invalid OTP, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /auth/otp/resend:
+    post:
+      operationId: authOtpResend
+      responses: { '202': { description: Accepted }, '429': { description: Cooldown } }
+  /auth/firebase-exchange:
+    post:
+      operationId: authFirebaseExchange
+      responses:
+        '200': { description: Tokens issued, content: { application/json: { schema: { $ref: '#/components/schemas/AuthTokensResponse' } } } }
+        '401': { description: Invalid Firebase ID token }
   /auth/refresh:
     post:
-      summary: Rotate refresh token
+      operationId: authRefresh
       responses:
-        '200':
-          description: Tokens rotated
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
+        '200': { description: Rotated, content: { application/json: { schema: { $ref: '#/components/schemas/AuthTokensResponse' } } } }
         '401': { description: Invalid or reused refresh token }
   /auth/logout:
     post:
-      summary: Revoke current refresh token family
+      operationId: authLogout
       security: [{ bearerAuth: [] }]
-      responses:
-        '204': { description: Logged out }
-  /areas:
-    get:
-      summary: List active OMR pilot areas
-      responses:
-        '200': { description: Pilot areas list }
-  /areas/{slug}:
-    get:
-      summary: Get pilot area detail and coverage
-      parameters:
-        - name: slug
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200': { description: Area detail }
-  /streets/search:
-    get:
-      summary: Search streets in OMR pilot
-      responses:
-        '200': { description: Search results }
-  /streets/nearby:
-    get:
-      summary: Nearby streets
-      responses:
-        '200': { description: Nearby streets }
-  /streets/{id}:
-    get:
-      summary: Street detail and infrastructure
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        '200': { description: Street detail }
-  /map/geojson:
-    get:
-      summary: GeoJSON map features for bbox
-      responses:
-        '200': { description: GeoJSON FeatureCollection }
+      responses: { '204': { description: Logged out } }
+  /auth/logout-all:
+    post:
+      operationId: authLogoutAll
+      security: [{ bearerAuth: [] }]
+      responses: { '204': { description: All sessions revoked } }
   /users/me:
     get:
-      summary: Get current user profile
+      operationId: userGetMe
       security: [{ bearerAuth: [] }]
-      responses:
-        '200': { description: User profile }
+      responses: { '200': { description: Profile } }
     patch:
-      summary: Update current user profile
+      operationId: userUpdateMe
       security: [{ bearerAuth: [] }]
-      responses:
-        '200': { description: Updated }
+      responses: { '200': { description: Updated } }
     delete:
-      summary: Delete current user account
+      operationId: userDeleteMe
       security: [{ bearerAuth: [] }]
-      responses:
-        '204': { description: Deleted }
+      responses: { '204': { description: Deleted } }
+  /areas:
+    get:
+      operationId: geoListAreas
+      responses: { '200': { description: Areas list } }
+  /areas/{slug}:
+    get:
+      operationId: geoGetArea
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Area detail }, '404': { description: Not found } }
+  /streets/search:
+    get:
+      operationId: geoSearchStreets
+      responses: { '200': { description: Search results } }
+  /streets/nearby:
+    get:
+      operationId: geoNearbyStreets
+      responses: { '200': { description: Nearby streets } }
+  /streets/{id}:
+    get:
+      operationId: geoGetStreet
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Street detail }, '404': { description: Not found } }
+  /segments/{id}:
+    get:
+      operationId: geoGetSegment
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Segment detail }, '404': { description: Not found } }
+  /map/geojson:
+    get:
+      operationId: geoMapGeoJson
+      responses: { '200': { description: GeoJSON FeatureCollection } }
   /reports:
     post:
-      summary: Submit pedestrian issue report
+      operationId: reportCreate
       security: [{ bearerAuth: [] }]
-      responses:
-        '201': { description: Report created }
-        '401': { description: Unauthorized }
+      responses: { '201': { description: Created }, '401': { description: Unauthorized } }
   /reports/mine:
     get:
-      summary: List own reports
+      operationId: reportListMine
       security: [{ bearerAuth: [] }]
-      responses:
-        '200': { description: Paginated reports }
+      responses: { '200': { description: Own reports } }
+  /reports/{id}:
+    get:
+      operationId: reportGet
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Report detail }, '403': { description: Forbidden } }
+    patch:
+      operationId: reportUpdate
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Updated }, '403': { description: Forbidden } }
+    delete:
+      operationId: reportDelete
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '204': { description: Withdrawn }, '403': { description: Forbidden } }
   /reports/{id}/media/sign:
     post:
-      summary: Get Cloudinary signed upload params
+      operationId: reportMediaSign
       security: [{ bearerAuth: [] }]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        '200': { description: Signed upload config }
-        '403': { description: Not report owner }
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Signed upload params }, '403': { description: Forbidden } }
+  /reports/{id}/media:
+    post:
+      operationId: reportMediaConfirm
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '201': { description: Media attached }, '403': { description: Forbidden } }
   /moderation/reports:
     get:
-      summary: Moderation queue (moderator/admin)
+      operationId: modListQueue
       security: [{ bearerAuth: [] }]
-      responses:
-        '200': { description: Queue list }
-        '403': { description: Forbidden }
+      responses: { '200': { description: Queue }, '403': { description: Forbidden } }
+  /moderation/reports/{id}:
+    get:
+      operationId: modGetReport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Detail }, '403': { description: Forbidden } }
+  /moderation/reports/{id}/approve:
+    post:
+      operationId: modApproveReport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Approved }, '403': { description: Forbidden } }
+  /moderation/reports/{id}/reject:
+    post:
+      operationId: modRejectReport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Rejected }, '403': { description: Forbidden } }
+  /moderation/reports/{id}/flag:
+    post:
+      operationId: modFlagReport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Flagged }, '403': { description: Forbidden } }
+  /moderation/reports/{id}/resolve:
+    post:
+      operationId: modResolveReport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Resolved }, '403': { description: Forbidden } }
+  /moderation/reports/{id}/expire:
+    post:
+      operationId: modExpireReport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Expired }, '403': { description: Forbidden } }
+  /admin/collection-runs:
+    get:
+      operationId: adminCollectionRuns
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Collection runs }, '403': { description: Forbidden } }
+  /admin/data-quality:
+    get:
+      operationId: adminDataQuality
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Data quality }, '403': { description: Forbidden } }
   /admin/audit-logs:
     get:
-      summary: View audit logs (admin)
+      operationId: adminAuditLogs
       security: [{ bearerAuth: [] }]
-      responses:
-        '200': { description: Audit logs }
-        '403': { description: Forbidden }
+      responses: { '200': { description: Audit logs }, '403': { description: Forbidden } }
+  /admin/users/{id}/roles:
+    patch:
+      operationId: adminUpdateUserRoles
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Roles updated }, '403': { description: Forbidden } }

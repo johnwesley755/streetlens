@@ -17,5 +17,6 @@
 - **Revoke All Sessions (`POST /api/v1/auth/logout-all` or Account Deletion):** Revokes all `refresh_tokens` for `user_id`.
 
 ## 4. RBAC & IDOR/BOLA Prevention
-- Roles (`user`, `moderator`, `admin`) are resolved server-side from PostgreSQL `user_roles`.
+- **PostgreSQL Authority:** PostgreSQL `user_roles` is the **sole source of truth** for roles (`user`, `moderator`, `admin`). Spring Security resolves roles from PostgreSQL on every request (with short-lived cache invalidated on role change), so role changes take effect immediately without waiting for JWT expiry.
+- **Concurrent Refresh in Dio:** Flutter's `AuthInterceptor` uses a single-flight `Completer<void>` lock so simultaneous `401` responses trigger only **one** `POST /api/v1/auth/refresh` call; all queued requests retry with the new Access JWT.
 - Every user-owned resource (`user_reports`, `report_media`) enforces `user_id = principal.id` unless caller has `moderator` or `admin` role.

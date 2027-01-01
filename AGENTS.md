@@ -1,6 +1,6 @@
 # StreetLens — Master AI Agent Instructions (`AGENTS.md`)
 
-**Phase:** Phase 2.1 Complete (Technical Specification Hardened — Ready for Phase 3 Implementation)  
+**Phase:** Phase 2.2 complete — awaiting product-owner approval.  
 **Rule:** Every coding agent MUST read this file before making any source-code changes.
 
 ---
