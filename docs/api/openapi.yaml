@@ -1,0 +1,64 @@
+openapi: 3.0.3
+info:
+  title: StreetLens API
+  version: 1.0.0
+  description: StreetLens mobile and admin REST API
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      summary: Liveness check
+      responses:
+        '200':
+          description: Service is alive
+  /areas:
+    get:
+      summary: List active OMR pilot areas
+      responses:
+        '200':
+          description: Array of pilot areas
+  /streets/search:
+    get:
+      summary: Search streets within pilot areas
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2 }
+        - name: areaSlug
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Matching streets
+  /map/geojson:
+    get:
+      summary: Fetch GeoJSON features for map viewport
+      parameters:
+        - name: bbox
+          in: query
+          required: true
+          schema: { type: string }
+        - name: layers
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: GeoJSON FeatureCollection
+  /reports:
+    post:
+      summary: Submit a new pedestrian issue report
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Report created
+        '401':
+          description: Unauthorized
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
