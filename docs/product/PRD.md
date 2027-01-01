@@ -1,7 +1,7 @@
 # StreetLens — Product Requirements Document (PRD)
 
-**Version:** 2.0.0 (Phase 2 — Full-Stack Specification)  
-**Status:** Ready for Phase 2 Review  
+**Version:** 3.0.0 (Consolidated Closure)  
+**Status:** Complete — awaiting product-owner review (**Phase 3 BLOCKED**)  
 **Target Platform:** Android (MVP), iOS-compatible architecture  
 **Geographic Scope (Pilot):** OMR (Old Mahabalipuram Road), Chennai, Tamil Nadu, India  
 
@@ -11,29 +11,43 @@
 StreetLens is a mobile-first street intelligence and pedestrian exploration platform. Pedestrians, commuters, and persons with mobility needs along OMR (Perungudi, Kandhanchavadi, Thoraipakkam, Sholinganallur, Navalur) lack reliable, honest pre-trip visibility into footpaths, crossings, surface conditions, and temporary obstructions.
 
 ## 2. Goals & Non-Goals
-- **Goals:** Day-one utility from OpenStreetMap (OSM) baseline; guest-first exploration without login or GPS; honest representation of `unknown`/`not_mapped` attributes; authenticated community reporting with optional Cloudinary photos; moderated public map.
-- **Non-Goals:** AI/CV obstruction detection, social following/leaderboards, inferring pedestrian crowding from vehicle traffic, claiming guaranteed wheelchair accessibility from incomplete OSM tags.
+- **Goals:** Day-one utility from OpenStreetMap (OSM) baseline; guest-first exploration without login or GPS; honest separation of infrastructure evidence and freshness; authenticated draft-first community reporting with optional Cloudinary photos; moderated public map via lightweight React Web Admin.
+- **Non-Goals:** AI/CV obstruction detection, social following/leaderboards, inferring pedestrian crowding from vehicle traffic, claiming guaranteed wheelchair accessibility from incomplete OSM tags, real-time claims on periodic OSM data.
 
 ## 3. Target Users & Roles
-- **Guest:** Unauthenticated user browsing areas, searching streets, viewing map layers, street details, freshness, and approved reports.
-- **Registered User:** Authenticated via Firebase Google Sign-In or Backend Email OTP -> Spring Boot Application JWT. Can submit/edit/withdraw own reports, upload photos, manage profile, and delete account.
-- **Moderator:** Reviews pending/flagged reports via Web Admin (`apps/admin`), approves/rejects/resolves/expires reports.
-- **Administrator:** Manages pilot areas, data sources, collection runs, user roles, and audit logs.
+- **Guest:** Unauthenticated user browsing pilot areas, selecting areas manually without GPS, searching streets, viewing map layers, street details, freshness, and approved reports.
+- **Registered User:** Authenticated via Firebase Google Sign-In or backend Email OTP -> RS256 Spring Boot Application JWT. Can create/edit/delete `draft` reports, upload 0–3 verified Cloudinary photos, submit drafts (`pending`), explicitly withdraw `pending` reports (`withdrawn`), manage profile, and delete account.
+- **Moderator:** Reviews `pending`/`flagged` reports via Web Admin (`apps/admin`), approves, rejects (mandatory reason), flags (mandatory reason), resolves, or expires reports.
+- **Administrator:** Views collection runs, data quality metrics, and audit logs; manages user roles (`user_roles`).
 
 ## 4. Functional Requirements (Testably Identified)
-- **GEO-001:** List active OMR pilot areas (`Perungudi`, `Kandhanchavadi`, `Thoraipakkam`, `Sholinganallur`, `Navalur`) without login.
-- **GEO-002:** Debounced (300ms) street search within pilot bounds.
-- **MAP-001:** Interactive `flutter_map` rendering footpaths, crossings, accessibility indicators, and approved obstruction reports.
-- **MAP-002:** Honest evidence status badges (`present`, `absent`, `unknown`, `not_mapped`, `conflicting`) separated from freshness state (`current`, `aging`, `stale`, `unknown`) with source & `last_updated_at`.
-- **AUTH-001:** Google Sign-In via Firebase Auth SDK -> `POST /api/v1/auth/firebase-exchange` -> Spring Boot Access JWT + Refresh Token.
-- **AUTH-002:** Email OTP registration (6-digit, 10m TTL, max 5 attempts, 60s resend cooldown, hashed storage) -> `POST /api/v1/auth/otp/verify` -> Spring Boot Access JWT + Refresh Token.
-- **AUTH-003:** Central Dio `AuthInterceptor` attaches `Authorization: Bearer <ACCESS_TOKEN>` and handles `401` single-flight refresh.
-- **RPT-001 / RPT-08:** Draft-first issue reporting (`draft` -> optional 0–3 Cloudinary photos -> `POST /api/v1/reports/{id}/submit` -> `pending`).
-- **RPT-002:** Users can edit/delete `draft` reports, and explicitly withdraw `pending` reports (`withdrawn`); `pending` reports cannot be edited.
-- **MOD-001:** Moderators can approve, reject (with reason), flag, resolve, or expire reports via Web Admin.
-- **OFF-001:** Offline banner, cached pilot areas & recent street details, explicit stale-data indicator, no silent report queuing.
 
-## 5. Non-Functional Requirements
-- **SEC-001:** Zero secrets in Flutter; server-side JWT verification; RBAC resolved from PostgreSQL `user_roles`; BOLA/IDOR prevented via `user_id = principal.id`.
-- **PERF-001:** Map initial render < 2.0s; geography API p95 < 300ms.
+### Geography & Map Exploration
+- **GEO-001:** List the 5 active OMR pilot areas (`Perungudi`, `Kandhanchavadi`, `Thoraipakkam`, `Sholinganallur`, `Navalur`) and browse area-scoped paginated streets (`GET /api/v1/areas/{slug}/streets`, `GEO-08`) without login or GPS.
+- **GEO-002:** Debounced (300ms) street search within pilot bounds (`GET /api/v1/streets/search`) and optional coordinate-based nearby lookup (`GET /api/v1/streets/nearby`).
+- **MAP-001:** Interactive `flutter_map` rendering footpaths, crossings, accessibility indicators, and approved obstruction reports (`GET /api/v1/map/geojson`).
+- **MAP-002:** Honest evidence status badges (`present`, `absent`, `unknown`, `not_mapped`, `conflicting`) strictly separated from freshness state (`current`, `aging`, `stale`, `unknown`), with source attribution (`OpenStreetMap contributors`) and observation timestamp on Street Detail (`GET /api/v1/streets/{id}`).
+
+### Authentication & Sessions
+- **AUTH-001:** Google Sign-In via Firebase Auth SDK -> `POST /api/v1/auth/firebase-exchange` -> Spring Boot verifies via Firebase Admin SDK -> issues RS256 Access JWT (`iss=streetlens-api`, `aud=streetlens-api`, 15m TTL) + opaque Refresh Token.
+- **AUTH-002:** Backend Email OTP registration and login (6-digit `SecureRandom`, keyed HMAC-SHA-256, 10m TTL, max 5 attempts, 60s resend cooldown, single-use, anti-enumeration `202`) -> `POST /api/v1/auth/otp/verify` -> issues RS256 Access JWT + opaque Refresh Token.
+- **AUTH-003:** Central Flutter Dio `AuthInterceptor` attaches `Authorization: Bearer <ACCESS_TOKEN>` automatically, performs single-flight `401` refresh (`POST /api/v1/auth/refresh`) with token-family reuse detection, and supports explicit logout (`POST /api/v1/auth/logout`) and logout-all (`POST /api/v1/auth/logout-all`).
+
+### User Profile
+- **USR-001:** Authenticated users can view/update own profile (`displayName`, `preferredAreaId`) and delete account (`DELETE /api/v1/users/me`), which soft-deletes/anonymizes `user_profiles`, revokes all refresh tokens, and removes Firebase identity if present.
+
+### Reporting & Media Lifecycle (Draft-First)
+- **RPT-001:** Authenticated users can create a `draft` report (`POST /api/v1/reports`: location pin, 7 categories, 10–500 char description, 50m/24h duplicate warning), optionally attach 0–3 photos (`JPEG`/`PNG`/`WebP`, <= 5 MB each) via backend-signed Cloudinary upload (`RPT-06`) and independent server-side asset verification (`RPT-07`), and edit (`RPT-04`) or delete (`RPT-05`) their own `draft`.
+- **RPT-08:** Explicit draft submission (`POST /api/v1/reports/{id}/submit`) atomically transitions `draft` -> `pending`, appends `report_status_history`, and makes the report visible to moderation. Zero-photo reports are valid.
+- **RPT-09:** Explicit pending withdrawal (`POST /api/v1/reports/{id}/withdraw`): the report owner may withdraw their own `pending` report, transitioning `pending` -> `withdrawn` and recording `report_status_history`. `pending` reports **cannot** be edited or deleted as drafts (`409 Conflict`). Ownership is enforced server-side (`403 Forbidden`).
+
+### Moderation, Operations & Data Pipeline
+- **MOD-001:** Moderators can list `pending`/`flagged` queues, inspect `ModerationReportResponse` with media previews and history, and approve, reject (mandatory reason), flag (mandatory reason), resolve, or expire reports via Web Admin (`apps/admin`). Only `approved` reports appear publicly.
+- **ADM-001:** Administrators can inspect Python OSM collection runs (`ADM-01`), data quality metrics (`ADM-02`), immutable audit logs (`ADM-03`), and manage user roles in PostgreSQL `user_roles` (`ADM-04`).
+- **DATA-001:** Independent Python OSM/Overpass pipeline (`data-pipeline/`) collects, normalizes, validates `EPSG:4326` geometries, and idempotently imports baseline infrastructure without overwriting `user_reports`.
+
+### Offline & Non-Functional Requirements
+- **OFF-001:** Offline banner, cached pilot areas & recent street details, explicit stale-data indicator, no silent report queuing.
+- **SEC-001:** Zero secrets in clients; RS256 server-side JWT verification; PostgreSQL `user_roles` as sole RBAC authority; BOLA/IDOR prevented via `user_id = principal.id`; independent Cloudinary asset verification.
+- **PERF-001:** Map initial render < 2.0s; geography API p95 < 300ms (targets to verify during Phase 3+).
 - **A11Y-001:** WCAG AA contrast, >= 48x48dp touch targets, semantic labels, text scaling up to 200%.

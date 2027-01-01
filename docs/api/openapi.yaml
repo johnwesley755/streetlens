@@ -241,16 +241,36 @@ components:
         observedAt: { type: string, format: date-time }
         freshnessState: { type: string, enum: [current, aging, stale, unknown] }
         approvedReports: { type: array, items: { $ref: '#/components/schemas/ReportResponse' } }
+    ReportStatusHistoryItem:
+      type: object
+      required: [id, fromStatus, toStatus, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        fromStatus: { type: string, nullable: true, enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn] }
+        toStatus: { type: string, enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn] }
+        reason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    ModerationActionSummary:
+      type: object
+      required: [id, action, moderatorDisplayName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string, enum: [approve, reject, flag, resolve, expire] }
+        moderatorDisplayName: { type: string }
+        reason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
     ModerationReportResponse:
       allOf:
         - $ref: '#/components/schemas/ReportResponse'
         - type: object
-          required: [lat, lon, mediaUrls, reporterDisplayName]
+          required: [lat, lon, mediaUrls, reporterDisplayName, statusHistory, moderationActions]
           properties:
             lat: { type: number, format: double }
             lon: { type: number, format: double }
             mediaUrls: { type: array, items: { type: string, format: uri } }
             reporterDisplayName: { type: string }
+            statusHistory: { type: array, items: { $ref: '#/components/schemas/ReportStatusHistoryItem' } }
+            moderationActions: { type: array, items: { $ref: '#/components/schemas/ModerationActionSummary' } }
     CollectionRunResponse:
       type: object
       required: [id, status, recordsProcessed, startedAt]
@@ -614,20 +634,25 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReportUpdateRequest' } } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
+        '400': { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { description: Report not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Report is not in draft status (pending reports cannot be edited), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     delete:
       operationId: reportDelete
       tags: [Reports]
       summary: Delete draft report
-      description: Deletes own draft report (use /withdraw for pending reports).
+      description: Permanently deletes own draft report (use /withdraw for pending reports).
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
-        '204': { description: Withdrawn }
+        '204': { description: Draft deleted }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { description: Report not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Report is not in draft status (use /withdraw for pending reports), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /reports/{id}/withdraw:
     post:
       operationId: reportWithdraw
@@ -653,22 +678,26 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
         '200': { description: Signed params, content: { application/json: { schema: { $ref: '#/components/schemas/ReportMediaSignResponse' } } } }
+        '400': { description: Maximum 3 photos reached or invalid request, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Report is not in draft status, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /reports/{id}/media:
     post:
       operationId: reportMediaConfirm
       tags: [Reports]
       summary: Confirm uploaded media
-      description: Persists verified Cloudinary media metadata for the report.
+      description: Independently fetches and verifies the Cloudinary asset using server-side credentials before persisting metadata.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReportMediaConfirmRequest' } } } }
       responses:
         '201': { description: Media attached, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
+        '400': { description: Asset verification failed (invalid folder/MIME/size/existence), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Duplicate asset or report not in draft status, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /moderation/reports:
     get:
       operationId: modListQueue
@@ -708,6 +737,7 @@ paths:
         '200': { description: Approved, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Invalid state transition (must be pending or flagged), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /moderation/reports/{id}/reject:
     post:
       operationId: modRejectReport
@@ -720,8 +750,10 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RejectReportRequest' } } } }
       responses:
         '200': { description: Rejected, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
+        '400': { description: Missing or invalid reason, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Invalid state transition (must be pending or flagged), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /moderation/reports/{id}/flag:
     post:
       operationId: modFlagReport
@@ -734,8 +766,10 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FlagReportRequest' } } } }
       responses:
         '200': { description: Flagged, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
+        '400': { description: Missing or invalid reason, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Invalid state transition (must be pending), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /moderation/reports/{id}/resolve:
     post:
       operationId: modResolveReport
@@ -750,6 +784,7 @@ paths:
         '200': { description: Resolved, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Invalid state transition (must be approved), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /moderation/reports/{id}/expire:
     post:
       operationId: modExpireReport
@@ -764,6 +799,7 @@ paths:
         '200': { description: Expired, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Invalid state transition (must be approved), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /admin/collection-runs:
     get:
       operationId: adminCollectionRuns

@@ -10,84 +10,96 @@ class TestDocumentationValidator(unittest.TestCase):
         shutil.copytree(ROOT / "docs", tmp_root / "docs")
         shutil.copytree(ROOT / ".agent", tmp_root / ".agent")
         shutil.copy2(ROOT / "AGENTS.md", tmp_root / "AGENTS.md")
+        shutil.copy2(ROOT / ".env.example", tmp_root / ".env.example")
         return tmp_root
 
+    def _mutate(self, root: Path, rel: str, old: str, new: str):
+        p = root / rel
+        txt = p.read_text(encoding="utf-8")
+        self.assertIn(old, txt, f"Mutation target not found in {rel}: {old}")
+        p.write_text(txt.replace(old, new, 1), encoding="utf-8")
+
     def test_current_repository_passes(self):
-        checks, failures = run_validation(ROOT)
-        self.assertGreaterEqual(checks, 22)
+        checks, failures = run_validation(ROOT, verbose=False)
+        self.assertGreaterEqual(checks, 35)
         self.assertEqual(failures, [])
 
-    def test_detects_missing_geo08_sort_param(self):
+    def test_detects_es256_in_tech_stack_decisions(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "api" / "openapi.yaml"
-            p.write_text(p.read_text(encoding="utf-8").replace("name: sort", "name: removed_sort"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("GEO-08" in f for f in failures))
-
-    def test_detects_missing_db_table(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "architecture" / "database-schema-reference.yaml"
-            p.write_text(p.read_text(encoding="utf-8").replace("audit_logs:", "removed_logs:"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("19 required tables" in f for f in failures))
-
-    def test_detects_es256_contradiction(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "architecture" / "SECURITY_ARCHITECTURE.md"
-            p.write_text(p.read_text(encoding="utf-8").replace("RS256", "RS256/ES256"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/TECH_STACK_AND_AUTH_DECISIONS.md", "**RS256** JWT", "**RS256/ES256** JWT")
+            _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("ES256" in f for f in failures))
 
-    def test_detects_missing_report_submit_lifecycle(self):
+    def test_detects_rpt09_removed_from_prd(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "api" / "openapi.yaml"
-            p.write_text(p.read_text(encoding="utf-8").replace("/reports/{id}/submit", "/reports/{id}/removed"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("/reports/{id}/submit" in f for f in failures))
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/product/PRD.md", "**RPT-09:**", "**RPT-99:**")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("RPT-09" in f and "PRD" in f for f in failures))
 
-    def test_detects_missing_user_roles_response(self):
+    def test_detects_rpt09_removed_from_traceability(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "api" / "openapi.yaml"
-            p.write_text(p.read_text(encoding="utf-8").replace("UserRolesResponse:", "RemovedRolesResponse:"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("UserRolesResponse" in f for f in failures))
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/product/REQUIREMENT_TRACEABILITY_MATRIX.md", "`RPT-09`", "`RPT-99`")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("traceability" in f.lower() for f in failures))
 
-    def test_detects_missing_cloudinary_verification(self):
+    def test_detects_pending_edit_allowed_in_user_journeys(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / ".agent" / "skills" / "streetlens-cloudinary" / "SKILL.md"
-            p.write_text(p.read_text(encoding="utf-8").replace("independently verifies", "trusts client"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("Cloudinary" in f for f in failures))
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/product/USER_JOURNEYS.md", "Editing and draft deletion are **disabled/prohibited**", "User may edit description/category or withdraw")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("USER_JOURNEYS" in f for f in failures))
 
-    def test_detects_optional_reject_reason(self):
+    def test_detects_draft_delete_says_withdrawn(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "api" / "openapi.yaml"
-            p.write_text(p.read_text(encoding="utf-8").replace("required: [reason]", "required: []"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("RejectReportRequest" in f for f in failures))
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml", "'204': { description: Draft deleted }", "'204': { description: Withdrawn }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("Withdrawn" in f for f in failures))
 
-    def test_detects_missing_s08_submit_step(self):
+    def test_detects_withdraw_endpoint_removed(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "ux" / "MOBILE_SCREEN_SPECIFICATIONS.md"
-            p.write_text(p.read_text(encoding="utf-8").replace("/reports/:id/submit", "/reports"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("S-08" in f for f in failures))
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml", "/reports/{id}/withdraw:", "/reports/{id}/removed:")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("withdraw" in f.lower() for f in failures))
 
-    def test_detects_missing_withdraw_endpoint(self):
+    def test_detects_withdrawn_missing_from_db_constraint(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "api" / "openapi.yaml"
-            p.write_text(p.read_text(encoding="utf-8").replace("/reports/{id}/withdraw", "/reports/{id}/removed"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("/reports/{id}/withdraw" in f for f in failures))
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", ",'withdrawn'", "")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("8 states" in f for f in failures))
+
+    def test_detects_broken_db_foreign_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", "fk: pilot_areas.id", "fk: nonexistent_table.id")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("foreign-key" in f.lower() for f in failures))
+
+    def test_detects_missing_skill_sections(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, ".agent/skills/streetlens-core/SKILL.md", "## Prohibited Actions", "## Removed Section")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("required sections" in f.lower() for f in failures))
+
+    def test_detects_legacy_supabase_reintroduced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/DEPLOYMENT_AND_OPERATIONS.md", "Neon PostgreSQL", "Supabase PostgreSQL")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("Supabase/Fastify" in f for f in failures))
+
+    def test_detects_broken_openapi_ref(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml", "$ref: '#/components/schemas/FlagReportRequest'", "$ref: '#/components/schemas/MissingSchema'")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("$ref" in f for f in failures))
 
 if __name__ == "__main__":
     unittest.main()

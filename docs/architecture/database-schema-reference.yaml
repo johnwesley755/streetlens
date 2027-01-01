@@ -1,79 +1,284 @@
-version: 1.0.0
+version: 2.0.0
+engine: Neon PostgreSQL + PostGIS (NEEDS VERIFICATION on target Neon tier)
 srid: 4326
+timestamps: UTC timestamptz
 tables:
   user_profiles:
-    pk: id
-    columns: [id, firebase_uid, email, display_name, account_status, preferred_area_id, created_at, updated_at, deleted_at]
+    purpose: Application-owned user identity profile (never duplicates external auth tables).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      firebase_uid: { type: varchar(128), nullable: true, unique: true }
+      email: { type: varchar(255), nullable: false, unique: true }
+      display_name: { type: varchar(80), nullable: false }
+      account_status: { type: varchar(24), nullable: false, default: "'active'", check: "account_status IN ('active','suspended','deleted')" }
+      preferred_area_id: { type: uuid, nullable: true, fk: pilot_areas.id, on_delete: SET NULL }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+      updated_at: { type: timestamptz, nullable: false, default: now() }
+      deleted_at: { type: timestamptz, nullable: true }
+    indexes:
+      - { name: idx_user_profiles_status, columns: [account_status], type: btree }
+      - { name: idx_user_profiles_preferred_area, columns: [preferred_area_id], type: btree }
+
   roles:
-    pk: id
-    columns: [id, name]
+    purpose: Canonical RBAC role lookup table.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      name: { type: varchar(32), nullable: false, unique: true, check: "name IN ('user','moderator','admin')" }
+    indexes: []
+
   user_roles:
-    pk: [user_id, role_id]
-    fks: [user_profiles.id, roles.id]
-    columns: [user_id, role_id, assigned_by, assigned_at]
+    purpose: Sole authorization authority mapping users to roles.
+    primary_key: [user_id, role_id]
+    columns:
+      user_id: { type: uuid, nullable: false, pk: true, fk: user_profiles.id, on_delete: CASCADE }
+      role_id: { type: uuid, nullable: false, pk: true, fk: roles.id, on_delete: RESTRICT }
+      assigned_by: { type: uuid, nullable: true, fk: user_profiles.id, on_delete: SET NULL }
+      assigned_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_user_roles_role_id, columns: [role_id], type: btree }
+
   refresh_tokens:
-    pk: id
-    fks: [user_profiles.id]
-    columns: [id, user_id, family_id, token_hash, expires_at, revoked_at, replaced_by_token_id, created_at]
+    purpose: Opaque 256-bit refresh tokens stored as SHA-256 hashes with family-based rotation and reuse detection.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      user_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: CASCADE }
+      family_id: { type: uuid, nullable: false }
+      token_hash: { type: char(64), nullable: false, unique: true }
+      expires_at: { type: timestamptz, nullable: false }
+      revoked_at: { type: timestamptz, nullable: true }
+      replaced_by_token_id: { type: uuid, nullable: true, fk: refresh_tokens.id, on_delete: SET NULL }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_refresh_tokens_user_family, columns: [user_id, family_id], type: btree }
+      - { name: idx_refresh_tokens_expires, columns: [expires_at], type: btree }
+
   email_otp_challenges:
-    pk: id
-    columns: [id, email, otp_hash, attempts, expires_at, consumed_at, created_at]
+    purpose: Backend-controlled Email OTP challenges stored as keyed HMAC-SHA-256 hashes.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      email: { type: varchar(255), nullable: false }
+      otp_hash: { type: char(64), nullable: false }
+      attempts: { type: integer, nullable: false, default: 0, check: "attempts >= 0 AND attempts <= 5" }
+      expires_at: { type: timestamptz, nullable: false }
+      consumed_at: { type: timestamptz, nullable: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_email_otp_email_created, columns: [email, created_at], type: btree }
+      - { name: idx_email_otp_expires, columns: [expires_at], type: btree }
+
   pilot_areas:
-    pk: id
-    spatial_index: boundary
-    columns: [id, slug, name, city, boundary, is_active, created_at]
+    purpose: Configurable pilot area boundaries (5 initial OMR Chennai areas).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      slug: { type: varchar(64), nullable: false, unique: true }
+      name: { type: varchar(120), nullable: false }
+      city: { type: varchar(80), nullable: false, default: "'Chennai'" }
+      boundary: { type: "geometry(MultiPolygon, 4326)", nullable: false, srid: 4326 }
+      is_active: { type: boolean, nullable: false, default: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_pilot_areas_boundary_gist, columns: [boundary], type: gist }
+
   roads:
-    pk: id
-    fks: [pilot_areas.id]
-    spatial_index: geometry
-    columns: [id, pilot_area_id, osm_way_id, name, highway_type, geometry, last_synced_at]
+    purpose: Top-level OSM road ways scoped to a pilot area.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }
+      osm_way_id: { type: bigint, nullable: true, unique: true }
+      name: { type: varchar(255), nullable: true }
+      highway_type: { type: varchar(64), nullable: false }
+      geometry: { type: "geometry(LineString, 4326)", nullable: false, srid: 4326 }
+      last_synced_at: { type: timestamptz, nullable: false }
+    indexes:
+      - { name: idx_roads_pilot_area_name, columns: [pilot_area_id, name], type: btree }
+      - { name: idx_roads_geometry_gist, columns: [geometry], type: gist }
+
   road_segments:
-    pk: id
-    fks: [roads.id]
-    spatial_index: geometry
-    columns: [id, road_id, geometry, length_meters, footpath_status, accessibility_status, last_updated_at]
+    purpose: Split segments of a road storing latest reconciled evidence status.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      road_id: { type: uuid, nullable: false, fk: roads.id, on_delete: CASCADE }
+      geometry: { type: "geometry(LineString, 4326)", nullable: false, srid: 4326 }
+      length_meters: { type: "numeric(10,2)", nullable: false, check: "length_meters >= 0" }
+      footpath_status: { type: varchar(32), nullable: false, default: "'unknown'", check: "footpath_status IN ('present','absent','unknown','not_mapped','conflicting')" }
+      accessibility_status: { type: varchar(32), nullable: false, default: "'unknown'", check: "accessibility_status IN ('present','absent','unknown','not_mapped','conflicting')" }
+      last_updated_at: { type: timestamptz, nullable: false }
+    indexes:
+      - { name: idx_road_segments_road_id, columns: [road_id], type: btree }
+      - { name: idx_road_segments_geometry_gist, columns: [geometry], type: gist }
+
   pedestrian_segments:
-    pk: id
-    fks: [road_segments.id]
-    spatial_index: geometry
-    columns: [id, road_segment_id, side, surface, width_meters, kerb_type, tactile_paving, lit, geometry]
+    purpose: Sidewalk / footway geometry and attribute detail associated with a road segment.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      road_segment_id: { type: uuid, nullable: false, fk: road_segments.id, on_delete: CASCADE }
+      side: { type: varchar(16), nullable: false, default: "'unknown'", check: "side IN ('left','right','both','unknown')" }
+      surface: { type: varchar(64), nullable: true }
+      width_meters: { type: "numeric(5,2)", nullable: true, check: "width_meters IS NULL OR width_meters > 0" }
+      kerb_type: { type: varchar(32), nullable: true }
+      tactile_paving: { type: varchar(24), nullable: false, default: "'unknown'", check: "tactile_paving IN ('present','absent','unknown','not_mapped','conflicting')" }
+      lit: { type: varchar(24), nullable: false, default: "'unknown'", check: "lit IN ('present','absent','unknown','not_mapped','conflicting')" }
+      geometry: { type: "geometry(LineString, 4326)", nullable: false, srid: 4326 }
+    indexes:
+      - { name: idx_ped_segments_road_segment, columns: [road_segment_id], type: btree }
+      - { name: idx_ped_segments_geometry_gist, columns: [geometry], type: gist }
+
   crossings:
-    pk: id
-    fks: [road_segments.id]
-    spatial_index: geometry
-    columns: [id, road_segment_id, osm_node_id, crossing_type, tactile_paving, kerb, geometry]
+    purpose: Pedestrian crossing nodes extracted from OSM.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      road_segment_id: { type: uuid, nullable: true, fk: road_segments.id, on_delete: SET NULL }
+      osm_node_id: { type: bigint, nullable: true, unique: true }
+      crossing_type: { type: varchar(32), nullable: false, default: "'unknown'" }
+      tactile_paving: { type: varchar(24), nullable: false, default: "'unknown'", check: "tactile_paving IN ('present','absent','unknown','not_mapped','conflicting')" }
+      kerb: { type: varchar(32), nullable: false, default: "'unknown'" }
+      geometry: { type: "geometry(Point, 4326)", nullable: false, srid: 4326 }
+    indexes:
+      - { name: idx_crossings_road_segment, columns: [road_segment_id], type: btree }
+      - { name: idx_crossings_geometry_gist, columns: [geometry], type: gist }
+
   infrastructure_observations:
-    pk: id
-    fks: [road_segments.id, data_sources.id]
-    columns: [id, road_segment_id, source_id, attribute, value, confidence, observed_at]
+    purpose: Immutable historical provenance observations per road segment and source.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      road_segment_id: { type: uuid, nullable: false, fk: road_segments.id, on_delete: CASCADE }
+      source_id: { type: uuid, nullable: false, fk: data_sources.id, on_delete: RESTRICT }
+      attribute: { type: varchar(64), nullable: false }
+      value: { type: varchar(128), nullable: false }
+      raw_tags: { type: jsonb, nullable: true }
+      observed_at: { type: timestamptz, nullable: true }
+      retrieved_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_infra_obs_segment_attr, columns: [road_segment_id, attribute, observed_at], type: btree }
+      - { name: idx_infra_obs_source_id, columns: [source_id], type: btree }
+
   user_reports:
-    pk: id
-    fks: [user_profiles.id, pilot_areas.id, road_segments.id]
-    spatial_index: location
-    columns: [id, user_id, pilot_area_id, road_segment_id, category, description, status, location, created_at, updated_at]
+    purpose: Community-submitted pedestrian obstruction reports (kept separate from OSM baseline data).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      user_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: RESTRICT }
+      pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }
+      road_segment_id: { type: uuid, nullable: true, fk: road_segments.id, on_delete: SET NULL }
+      category: { type: varchar(48), nullable: false, check: "category IN ('blocked_footpath','damaged_footpath','construction_obstruction','waterlogging','parked_vehicle_obstruction','missing_or_damaged_crossing','other_pedestrian_issue')" }
+      description: { type: text, nullable: false, check: "char_length(description) BETWEEN 10 AND 500" }
+      status: { type: varchar(24), nullable: false, default: "'draft'", check: "status IN ('draft','pending','approved','rejected','flagged','resolved','expired','withdrawn')" }
+      location: { type: "geometry(Point, 4326)", nullable: false, srid: 4326 }
+      version: { type: integer, nullable: false, default: 0 }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+      updated_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_user_reports_user_created, columns: [user_id, created_at], type: btree }
+      - { name: idx_user_reports_status_area, columns: [status, pilot_area_id], type: btree }
+      - { name: idx_user_reports_location_gist, columns: [location], type: gist }
+
   report_media:
-    pk: id
-    fks: [user_reports.id]
-    columns: [id, report_id, cloudinary_public_id, secure_url, mime_type, size_bytes, created_at]
+    purpose: Independently verified Cloudinary image attachments for user reports (max 3 per report).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      report_id: { type: uuid, nullable: false, fk: user_reports.id, on_delete: CASCADE }
+      cloudinary_public_id: { type: varchar(255), nullable: false, unique: true }
+      secure_url: { type: text, nullable: false }
+      mime_type: { type: varchar(32), nullable: false, check: "mime_type IN ('image/jpeg','image/png','image/webp')" }
+      size_bytes: { type: integer, nullable: false, check: "size_bytes > 0 AND size_bytes <= 5242880" }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_report_media_report_id, columns: [report_id], type: btree }
+
   report_status_history:
-    pk: id
-    fks: [user_reports.id]
-    columns: [id, report_id, from_status, to_status, changed_by, reason, created_at]
+    purpose: Append-only timeline of every report status transition.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      report_id: { type: uuid, nullable: false, fk: user_reports.id, on_delete: CASCADE }
+      from_status: { type: varchar(24), nullable: true, check: "from_status IS NULL OR from_status IN ('draft','pending','approved','rejected','flagged','resolved','expired','withdrawn')" }
+      to_status: { type: varchar(24), nullable: false, check: "to_status IN ('draft','pending','approved','rejected','flagged','resolved','expired','withdrawn')" }
+      changed_by: { type: uuid, nullable: true, fk: user_profiles.id, on_delete: SET NULL }
+      reason: { type: varchar(300), nullable: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_report_status_history_report, columns: [report_id, created_at], type: btree }
+
   moderation_actions:
-    pk: id
-    fks: [user_reports.id, user_profiles.id]
-    columns: [id, report_id, moderator_id, action, reason, created_at]
+    purpose: Immutable record of moderator/admin decisions on reports.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      report_id: { type: uuid, nullable: false, fk: user_reports.id, on_delete: CASCADE }
+      moderator_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: RESTRICT }
+      action: { type: varchar(24), nullable: false, check: "action IN ('approve','reject','flag','resolve','expire')" }
+      reason: { type: varchar(300), nullable: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_moderation_actions_report, columns: [report_id, created_at], type: btree }
+      - { name: idx_moderation_actions_moderator, columns: [moderator_id], type: btree }
+
   data_sources:
-    pk: id
-    columns: [id, name, license, base_url, is_active, created_at]
+    purpose: Registry of external geographic/baseline data sources and licenses.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      name: { type: varchar(120), nullable: false, unique: true }
+      license: { type: varchar(120), nullable: false }
+      base_url: { type: text, nullable: true }
+      is_active: { type: boolean, nullable: false, default: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes: []
+
   collection_runs:
-    pk: id
-    fks: [data_sources.id, pilot_areas.id]
-    columns: [id, source_id, pilot_area_id, status, records_processed, started_at, finished_at, error_summary]
+    purpose: Execution log of independent Python pipeline runs for provenance and recovery.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      source_id: { type: uuid, nullable: false, fk: data_sources.id, on_delete: RESTRICT }
+      pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }
+      status: { type: varchar(24), nullable: false, check: "status IN ('running','success','partial','failed')" }
+      records_processed: { type: integer, nullable: false, default: 0, check: "records_processed >= 0" }
+      started_at: { type: timestamptz, nullable: false, default: now() }
+      finished_at: { type: timestamptz, nullable: true }
+      error_summary: { type: text, nullable: true }
+    indexes:
+      - { name: idx_collection_runs_area_started, columns: [pilot_area_id, started_at], type: btree }
+      - { name: idx_collection_runs_source, columns: [source_id], type: btree }
+
   data_quality_metrics:
-    pk: id
-    fks: [pilot_areas.id, collection_runs.id]
-    columns: [id, pilot_area_id, collection_run_id, total_segments, mapped_footpath_pct, mapped_crossing_count, computed_at]
+    purpose: Per-area mapping coverage metrics computed after each successful collection run.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }
+      collection_run_id: { type: uuid, nullable: false, fk: collection_runs.id, on_delete: CASCADE }
+      total_segments: { type: integer, nullable: false, check: "total_segments >= 0" }
+      mapped_footpath_pct: { type: "numeric(5,2)", nullable: false, check: "mapped_footpath_pct >= 0 AND mapped_footpath_pct <= 100" }
+      mapped_crossing_count: { type: integer, nullable: false, default: 0, check: "mapped_crossing_count >= 0" }
+      computed_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_dq_metrics_area_computed, columns: [pilot_area_id, computed_at], type: btree }
+      - { name: idx_dq_metrics_run_id, columns: [collection_run_id], type: btree }
+
   audit_logs:
-    pk: id
-    columns: [id, actor_id, action, target_type, target_id, metadata, ip_address, created_at]
+    purpose: Immutable security, moderation, role-change, and account-deletion audit trail.
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      actor_id: { type: uuid, nullable: true, fk: user_profiles.id, on_delete: SET NULL }
+      action: { type: varchar(64), nullable: false }
+      target_type: { type: varchar(64), nullable: false }
+      target_id: { type: uuid, nullable: true }
+      metadata: { type: jsonb, nullable: true }
+      ip_address: { type: varchar(64), nullable: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_audit_logs_actor_created, columns: [actor_id, created_at], type: btree }
+      - { name: idx_audit_logs_target, columns: [target_type, target_id], type: btree }

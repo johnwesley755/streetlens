@@ -1,14 +1,64 @@
 ---
 name: streetlens-geospatial-data
-description: Run the independent Python OSM/Overpass pipeline, normalize tags, validate Shapely geometries, and import to PostGIS.
+description: Specify and run the independent Python OSM/Overpass pipeline, normalize tags, validate Shapely EPSG:4326 geometries, and upsert into PostGIS.
 ---
 # StreetLens Geospatial Data Collection Skill
 
-- **Activation:** When working on `data-pipeline/` collectors, validators, or PostGIS importers.
-- **Rules:**
-  1. Pipeline runs independently of the Spring Boot API and user reports.
-  2. Map missing OSM tags (`sidewalk`, `wheelchair`, `tactile_paving`) to `unknown` or `not_mapped`, never `absent`.
-  3. Validate all geometries with `shapely.is_valid` (`EPSG:4326`) before PostGIS upsert.
-  4. Record `collection_runs` and `data_quality_metrics` for every run.
-- **Commands (PowerShell):** `cd data-pipeline; pytest -v`
-- **Related Skills:** `streetlens-neon-postgres`, `streetlens-core`.
+## Activation Conditions
+Load when updating data specifications or (after Phase 3 approval) implementing `data-pipeline/` collectors, normalizers, Shapely validators, or PostGIS importers.
+
+## Purpose & Scope
+Provide day-one baseline pedestrian infrastructure data for the 5 OMR pilot areas independently of user-submitted community reports.
+
+## Responsibilities
+- Overpass/OSM extraction scoped to `pilot_areas.boundary` (`EPSG:4326`).
+- Normalize all 12 required OSM tags (`highway`, `footway`, `sidewalk`, `surface`, `width`, `kerb`, `tactile_paving`, `lit`, `wheelchair`, `crossing`, `smoothness`, `incline`).
+- Validate geometries with Shapely, preserve raw tags in `infrastructure_observations.raw_tags`, and log `collection_runs` + `data_quality_metrics`.
+
+## Required Files to Read
+- `AGENTS.md`
+- `docs/data/DATA_COLLECTION_SPECIFICATION.md`
+- `docs/data/DATA_QUALITY_RULES.md`
+- `docs/data/DATA_SOURCE_REGISTER.md`
+- `docs/architecture/database-schema-reference.yaml`
+
+## Technology & Architecture Rules
+- Python 3.11+ with `osmnx`, `geopandas`, `shapely`, `httpx`, `pandas`, `psycopg`.
+- Independent from Spring Boot API and Flutter mobile app.
+- Evidence status (`present`, `absent`, `unknown`, `not_mapped`, `conflicting`) is strictly separate from freshness (`current` <= 90d, `aging` 91–180d, `stale` > 180d, `unknown`).
+
+## Workflow
+1. Load active `pilot_areas.boundary` polygons.
+2. Query Overpass sequentially with explicit `User-Agent`, >= 2s pause, and exponential backoff (`2s -> 4s -> 8s -> 16s`, max 4 retries).
+3. Save raw JSON artifacts locally (gitignored) and retain original tags in `infrastructure_observations`.
+4. Normalize tags (`unknown`/`not_mapped` for missing tags; never `absent`).
+5. Validate/repair geometries (`shapely.is_valid` / `make_valid`); skip unrepairable rows with logs.
+6. Split road segments, derive `side`, extract `crossings` (`Point` within 15m snap).
+7. Idempotent `ON CONFLICT` upsert per area in a transaction; record `collection_runs` (`partial` if any area fails).
+8. Compute `data_quality_metrics.mapped_footpath_pct` (excluding `unknown`/`not_mapped` from numerator).
+
+## Security & Privacy Constraints
+- Load DB credentials strictly from environment variables (`sslmode=require`); use a least-privilege pipeline role.
+- Never collect or store personal data from OSM contributors beyond required ODbL attribution (`"© OpenStreetMap contributors"`).
+
+## Failure & Edge Cases
+- Overpass `429`/`5xx`/timeout -> exponential backoff; do not corrupt already-committed areas.
+- Conflicting source observations -> store both immutable rows and set segment status to `conflicting`.
+- Missing `observed_at` -> store `NULL` and classify freshness as `unknown`.
+
+## Testing & Validation Requirements
+- Post-approval: `cd data-pipeline; pytest -v` covering tag normalization, `shapely.is_valid`, idempotency, missing tags, and partial failures.
+
+## Completion Checklist
+- [ ] All 12 OSM tags documented and normalized honestly.
+- [ ] `user_reports` tables never touched by the pipeline.
+- [ ] ODbL attribution preserved.
+- [ ] No invented confidence scores or arbitrary weights.
+
+## Related Skills
+`streetlens-neon-postgres`, `streetlens-core`, `streetlens-testing`.
+
+## Prohibited Actions
+- Never treat missing OSM tags as `absent` or infer pedestrian crowding from vehicle traffic.
+- Never describe periodic OSM imports as real-time data.
+- Never create `data-pipeline/` implementation files before explicit Phase 3 approval.

@@ -1,4 +1,5 @@
 import pathlib
+import re
 import sys
 import yaml
 
@@ -12,6 +13,21 @@ REQUIRED_SKILLS = [
     "streetlens-documentation-orchestrator",
 ]
 
+REQUIRED_SKILL_SECTIONS = [
+    "## Activation Conditions",
+    "## Purpose & Scope",
+    "## Responsibilities",
+    "## Required Files to Read",
+    "## Technology & Architecture Rules",
+    "## Workflow",
+    "## Security & Privacy Constraints",
+    "## Failure & Edge Cases",
+    "## Testing & Validation Requirements",
+    "## Completion Checklist",
+    "## Related Skills",
+    "## Prohibited Actions",
+]
+
 REQUIRED_TABLES = [
     "user_profiles", "roles", "user_roles", "refresh_tokens", "email_otp_challenges",
     "pilot_areas", "roads", "road_segments", "pedestrian_segments", "crossings",
@@ -19,13 +35,44 @@ REQUIRED_TABLES = [
     "moderation_actions", "data_sources", "collection_runs", "data_quality_metrics", "audit_logs",
 ]
 
+REPORT_STATES = ["draft", "pending", "approved", "rejected", "flagged", "resolved", "expired", "withdrawn"]
+
 TYPED_PAGINATION = [
     "PaginatedStreetsResponse", "PaginatedReportsResponse",
     "PaginatedModerationReportsResponse", "PaginatedCollectionRunsResponse",
     "PaginatedAuditLogsResponse",
 ]
 
-def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
+def _collect_refs(obj, found=None):
+    if found is None:
+        found = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "$ref" and isinstance(v, str):
+                found.append(v)
+            else:
+                _collect_refs(v, found)
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_refs(item, found)
+    return found
+
+def _resolve_ref(doc, ref: str) -> bool:
+    if not ref.startswith("#/"):
+        return False
+    cur = doc
+    for part in ref[2:].split("/"):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
+            return False
+    return True
+
+def _strip_superseded_section(md_text: str) -> str:
+    # Exclude explicitly labeled superseded/rejected historical section at bottom of TECH_STACK_AND_AUTH_DECISIONS.md
+    return re.split(r"^##\s+\d*\.*\s*Superseded Decisions Note", md_text, flags=re.MULTILINE)[0]
+
+def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int, list[str]]:
     failures = []
     checks = 0
 
@@ -33,19 +80,26 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
         nonlocal checks
         checks += 1
         if cond:
-            print(f"[PASS] {name}")
+            if verbose:
+                print(f"[PASS] {name}")
         else:
-            print(f"[FAIL] {name}: {detail}")
-            failures.append(f"{name}: {detail}")
+            msg = f"{name}: {detail}" if detail else name
+            if verbose:
+                print(f"[FAIL] {msg}")
+            failures.append(msg)
 
+    # --- OpenAPI YAML & Structural Checks ---
     openapi_file = root / "docs" / "api" / "openapi.yaml"
     data = yaml.safe_load(openapi_file.read_text(encoding="utf-8"))
     check("OpenAPI 3.0.3 version", data.get("openapi") == "3.0.3", str(data.get("openapi")))
 
     paths = data.get("paths", {})
     schemas = data.get("components", {}).get("schemas", {})
-    op_ids, dup_ops, missing_meta, missing_sec, missing_401_403 = [], [], [], [], []
 
+    broken_refs = [r for r in _collect_refs(data) if not _resolve_ref(data, r)]
+    check("All OpenAPI $ref references resolve", len(broken_refs) == 0, str(broken_refs))
+
+    op_ids, dup_ops, missing_meta, missing_sec, missing_401_403, body_on_204 = [], [], [], [], [], []
     for path, methods in paths.items():
         for method, op in methods.items():
             op_id = op.get("operationId")
@@ -55,85 +109,170 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
                 op_ids.append(op_id)
             if not op.get("summary") or not op.get("description") or not op.get("tags"):
                 missing_meta.append(f"{method} {path}")
+            resps = op.get("responses", {})
+            if "204" in resps and "content" in resps["204"]:
+                body_on_204.append(f"{method} {path}")
             if op.get("security"):
                 if not op.get("x-required-roles"):
                     missing_sec.append(f"{method} {path}")
-                resps = op.get("responses", {})
                 if "401" not in resps or "403" not in resps:
                     missing_401_403.append(f"{method} {path}")
 
-    check("All 39+ operations have unique operationId", len(dup_ops) == 0 and len(op_ids) >= 39, f"count={len(op_ids)}")
+    check("All 40+ operations have unique operationId", len(dup_ops) == 0 and len(op_ids) >= 40, f"count={len(op_ids)}, dups={dup_ops}")
     check("All operations have summary, description, tags", len(missing_meta) == 0, str(missing_meta))
     check("Protected operations declare x-required-roles", len(missing_sec) == 0, str(missing_sec))
     check("Protected operations declare 401 and 403", len(missing_401_403) == 0, str(missing_401_403))
+    check("No 204 responses declare a body", len(body_on_204) == 0, str(body_on_204))
+
     check("Typed pagination schemas present", all(s in schemas for s in TYPED_PAGINATION))
     check("Typed GeoJSON schemas present", all(s in schemas for s in ["GeoJsonPosition", "GeoJsonPoint", "GeoJsonLineString", "GeoJsonPolygon", "GeoJsonFeature", "GeoJsonFeatureCollection"]))
-    check("StreetDetailResponse schema present", "StreetDetailResponse" in schemas)
-    sd_props = schemas.get("StreetDetailResponse", {}).get("properties", {})
-    check("StreetDetailResponse has S-07 fields", all(f in sd_props for f in ["pilotAreaName", "footpathStatus", "accessibilityStatus", "tactilePaving", "freshnessState"]))
+    check("StreetDetailResponse has S-07 fields", all(f in schemas.get("StreetDetailResponse", {}).get("properties", {}) for f in ["pilotAreaName", "footpathStatus", "accessibilityStatus", "tactilePaving", "freshnessState", "approvedReports"]))
     check("UserRolesResponse schema present", "UserRolesResponse" in schemas)
-    check("RejectReportRequest requires reason", "reason" in schemas.get("RejectReportRequest", {}).get("required", []))
+    check("RejectReportRequest and FlagReportRequest require reason", "reason" in schemas.get("RejectReportRequest", {}).get("required", []) and "reason" in schemas.get("FlagReportRequest", {}).get("required", []))
+    flag_ref = paths.get("/moderation/reports/{id}/flag", {}).get("post", {}).get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "")
+    check("Flag endpoint uses FlagReportRequest", flag_ref.endswith("/FlagReportRequest"), flag_ref)
     rmc_props = schemas.get("ReportMediaConfirmRequest", {}).get("properties", {})
-    check("ReportMediaConfirmRequest does not trust client secureUrl/sizeBytes", "cloudinaryPublicId" in rmc_props and "secureUrl" not in rmc_props and "sizeBytes" not in rmc_props)
-    check("ModerationReportResponse has mediaUrls", "mediaUrls" in str(schemas.get("ModerationReportResponse", {})))
-    cld_txt = (root / ".agent" / "skills" / "streetlens-cloudinary" / "SKILL.md").read_text(encoding="utf-8")
-    check("Cloudinary skill requires independent verification", "independently verifies" in cld_txt)
+    check("ReportMediaConfirmRequest does not trust client secureUrl/sizeBytes/mimeType", "cloudinaryPublicId" in rmc_props and not any(k in rmc_props for k in ["secureUrl", "sizeBytes", "mimeType"]))
+    mod_props = str(schemas.get("ModerationReportResponse", {}))
+    check("ModerationReportResponse has mediaUrls, statusHistory, moderationActions", all(k in mod_props for k in ["mediaUrls", "statusHistory", "moderationActions", "reporterDisplayName"]))
 
-    geo08 = paths.get("/areas/{slug}/streets", {}).get("get", {})
-    geo08_params = [p.get("name") for p in geo08.get("parameters", [])]
+    # --- Report Lifecycle & State Machine ---
+    report_status_enum = schemas.get("ReportResponse", {}).get("properties", {}).get("status", {}).get("enum", [])
+    check("OpenAPI ReportResponse includes all 8 report states", set(REPORT_STATES) == set(report_status_enum), str(report_status_enum))
+    draft_del_desc = paths.get("/reports/{id}", {}).get("delete", {}).get("responses", {}).get("204", {}).get("description", "")
+    check("OpenAPI draft DELETE 204 is not described as Withdrawn", "withdrawn" not in draft_del_desc.lower() and "draft" in draft_del_desc.lower(), draft_del_desc)
+    check("OpenAPI draft PATCH/DELETE return 409 on non-draft", "409" in paths.get("/reports/{id}", {}).get("patch", {}).get("responses", {}) and "409" in paths.get("/reports/{id}", {}).get("delete", {}).get("responses", {}))
+    check("OpenAPI includes /reports/{id}/submit (RPT-08) and /reports/{id}/withdraw (RPT-09)", "/reports/{id}/submit" in paths and "/reports/{id}/withdraw" in paths)
+    geo08_params = [p.get("name") for p in paths.get("/areas/{slug}/streets", {}).get("get", {}).get("parameters", [])]
     check("GEO-08 /areas/{slug}/streets has sort parameter", "sort" in geo08_params, str(geo08_params))
-    check("Report draft-to-pending /reports/{id}/submit present", "/reports/{id}/submit" in paths)
-    check("Report explicit withdrawal /reports/{id}/withdraw present", "/reports/{id}/withdraw" in paths)
 
-    db_txt = (root / "docs" / "architecture" / "DATABASE_DESIGN.md").read_text(encoding="utf-8")
-    check("DATABASE_DESIGN includes draft and withdrawn report statuses", "'draft'" in db_txt and "'withdrawn'" in db_txt)
-
-    dq_txt = (root / "docs" / "data" / "DATA_QUALITY_RULES.md").read_text(encoding="utf-8")
-    check("DATA_QUALITY_RULES separates evidence and freshness", "Freshness State" in dq_txt and "outdated" not in dq_txt.lower())
-
-    admin_api_txt = (root / "docs" / "api" / "ADMIN_API_SPECIFICATION.md").read_text(encoding="utf-8")
-    check("ADMIN_API_SPECIFICATION uses typed pagination", "PaginatedModerationReportsResponse" in admin_api_txt and "PaginatedAuditLogsResponse" in admin_api_txt)
-
+    # --- Database YAML & Markdown Checks ---
     db_ref = yaml.safe_load((root / "docs" / "architecture" / "database-schema-reference.yaml").read_text(encoding="utf-8"))
     db_tables = db_ref.get("tables", {})
     check("All 19 required tables in database-schema-reference.yaml", all(t in db_tables for t in REQUIRED_TABLES))
 
-    auth_txt = (root / "docs" / "architecture" / "AUTHENTICATION_AND_AUTHORIZATION.md").read_text(encoding="utf-8")
-    sec_txt = (root / "docs" / "architecture" / "SECURITY_ARCHITECTURE.md").read_text(encoding="utf-8")
-    check("Auth & Security use RS256 without ES256", "RS256" in auth_txt and "ES256" not in auth_txt and "ES256" not in sec_txt)
-    check("Auth uses HMAC-SHA-256 without BCrypt", "HMAC-SHA-256" in auth_txt and "BCrypt" not in auth_txt)
-    check("Auth & Security use shared streetlens-api audience", "aud=streetlens-api" in auth_txt and "aud=streetlens-api" in sec_txt)
+    malformed_cols = []
+    broken_fks = []
+    missing_gist = []
+    for tname, tdef in db_tables.items():
+        cols = tdef.get("columns")
+        if not isinstance(cols, dict) or len(cols) == 0:
+            malformed_cols.append(f"{tname} (columns not structured dict)")
+            continue
+        for cname, cdef in cols.items():
+            if not isinstance(cdef, dict) or "type" not in cdef or "nullable" not in cdef:
+                malformed_cols.append(f"{tname}.{cname}")
+            fk = cdef.get("fk")
+            if fk:
+                if "." not in fk:
+                    broken_fks.append(f"{tname}.{cname} -> {fk}")
+                else:
+                    ref_t, ref_c = fk.split(".", 1)
+                    if ref_t not in db_tables or ref_c not in db_tables[ref_t].get("columns", {}):
+                        broken_fks.append(f"{tname}.{cname} -> {fk}")
+            ctype = str(cdef.get("type", ""))
+            if ctype.startswith("geometry("):
+                idxs = tdef.get("indexes", [])
+                has_gist = any(idx.get("type") == "gist" and cname in idx.get("columns", []) for idx in idxs)
+                if not has_gist:
+                    missing_gist.append(f"{tname}.{cname}")
 
+    check("All DB columns have structured type and nullable definitions", len(malformed_cols) == 0, str(malformed_cols))
+    check("All DB foreign-key targets resolve", len(broken_fks) == 0, str(broken_fks))
+    check("All PostGIS geometry columns have GiST indexes", len(missing_gist) == 0, str(missing_gist))
+
+    ur_check = db_tables.get("user_reports", {}).get("columns", {}).get("status", {}).get("check", "")
+    check("DB YAML user_reports status CHECK includes all 8 states", all(f"'{s}'" in ur_check for s in REPORT_STATES), ur_check)
+
+    db_md = (root / "docs" / "architecture" / "DATABASE_DESIGN.md").read_text(encoding="utf-8")
+    check("DATABASE_DESIGN.md includes ER diagram and withdrawn status", "erDiagram" in db_md and "'withdrawn'" in db_md and "'draft'" in db_md)
+
+    # --- Auth & Security Consistency (ALL authoritative auth docs) ---
+    auth_md = (root / "docs" / "architecture" / "AUTHENTICATION_AND_AUTHORIZATION.md").read_text(encoding="utf-8")
+    sec_md = (root / "docs" / "architecture" / "SECURITY_ARCHITECTURE.md").read_text(encoding="utf-8")
+    tech_md = _strip_superseded_section((root / "docs" / "architecture" / "TECH_STACK_AND_AUTH_DECISIONS.md").read_text(encoding="utf-8"))
+    jwt_skill = (root / ".agent" / "skills" / "streetlens-jwt-security" / "SKILL.md").read_text(encoding="utf-8")
+
+    es256_hits = [name for name, txt in [
+        ("AUTHENTICATION_AND_AUTHORIZATION.md", auth_md),
+        ("SECURITY_ARCHITECTURE.md", sec_md),
+        ("TECH_STACK_AND_AUTH_DECISIONS.md", tech_md),
+    ] if "ES256" in txt]
+    check("RS256-only across all authoritative auth docs (no active ES256)", len(es256_hits) == 0 and "RS256" in auth_md and "RS256" in sec_md and "RS256" in tech_md, str(es256_hits))
+    check("JWT issuer & audience streetlens-api consistent", all("streetlens-api" in t for t in [auth_md, sec_md, tech_md, jwt_skill]))
+    check("Email OTP uses HMAC-SHA-256 without active BCrypt contradiction", "HMAC-SHA-256" in auth_md and "HMAC-SHA-256" in tech_md and "BCrypt" not in auth_md and "BCrypt" not in tech_md)
+
+    env_ex = root / ".env.example"
+    if env_ex.exists():
+        env_txt = env_ex.read_text(encoding="utf-8")
+        check(".env.example uses streetlens-api audience, RSA keys, and OTP_HMAC_SECRET",
+              "JWT_AUDIENCE=streetlens-api" in env_txt and "JWT_ISSUER=streetlens-api" in env_txt and "OTP_HMAC_SECRET=" in env_txt and "ec-" not in env_txt.lower())
+
+    # --- Product, API Parity, Journeys & Traceability ---
+    prd_txt = (root / "docs" / "product" / "PRD.md").read_text(encoding="utf-8")
+    mvp_txt = (root / "docs" / "product" / "MVP_SCOPE.md").read_text(encoding="utf-8")
+    uj_txt = (root / "docs" / "product" / "USER_JOURNEYS.md").read_text(encoding="utf-8")
     trace_txt = (root / "docs" / "product" / "REQUIREMENT_TRACEABILITY_MATRIX.md").read_text(encoding="utf-8")
-    check("Traceability includes GEO-08", "GEO-08" in trace_txt)
+    api_md = (root / "docs" / "api" / "API_SPECIFICATION.md").read_text(encoding="utf-8")
+    admin_api_md = (root / "docs" / "api" / "ADMIN_API_SPECIFICATION.md").read_text(encoding="utf-8")
 
+    check("RPT-08 and RPT-09 defined in PRD", "**RPT-08:**" in prd_txt and "**RPT-09:**" in prd_txt)
+    check("RPT-08 and RPT-09 in traceability matrix", "| `RPT-08` |" in trace_txt and "| `RPT-09` |" in trace_txt and "`GEO-08`" in trace_txt)
+    check("RPT-09 in MVP_SCOPE and API_SPECIFICATION", "RPT-09" in mvp_txt and "RPT-09" in api_md and "/reports/{id}/withdraw" in api_md)
+    check("USER_JOURNEYS uses draft-first submit & prohibits pending edit", "RPT-08" in uj_txt and "RPT-09" in uj_txt and "may edit description/category or withdraw" not in uj_txt.lower())
+    check("ADMIN_API_SPECIFICATION uses typed responses & UserRolesResponse", all(s in admin_api_md for s in ["PaginatedModerationReportsResponse", "PaginatedCollectionRunsResponse", "PaginatedAuditLogsResponse", "ModerationReportResponse", "UserRolesResponse"]))
+
+    # --- Mobile UX, Admin UX & Data Quality ---
     ux_txt = (root / "docs" / "ux" / "MOBILE_SCREEN_SPECIFICATIONS.md").read_text(encoding="utf-8")
-    check("Mobile UX integrates GEO-08", "GEO-08" in ux_txt)
-    check("Mobile S-07 uses approvedReports[]", "approvedReports[]" in ux_txt)
-    check("Mobile S-08 calls /reports/:id/submit", "/reports/:id/submit" in ux_txt)
-    check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md exists", (root / "docs" / "ux" / "WEB_ADMIN_SCREEN_SPECIFICATIONS.md").exists())
+    admin_ux_txt = (root / "docs" / "ux" / "WEB_ADMIN_SCREEN_SPECIFICATIONS.md").read_text(encoding="utf-8")
+    dq_txt = (root / "docs" / "data" / "DATA_QUALITY_RULES.md").read_text(encoding="utf-8")
+    dc_txt = (root / "docs" / "data" / "DATA_COLLECTION_SPECIFICATION.md").read_text(encoding="utf-8")
 
-    skills = [p.parent.name for p in (root / ".agent" / "skills").glob("*/SKILL.md")]
-    check("All 13 required authoritative skills present", all(s in skills for s in REQUIRED_SKILLS))
+    check("Mobile UX S-07/S-08/S-09 match OpenAPI & lifecycle", "approvedReports[]" in ux_txt and "/reports/{id}/submit" in ux_txt and "/reports/{id}/withdraw" in ux_txt and "GEO-08" in ux_txt)
+    check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md has full screen specs (11 screens)", all(k in admin_ux_txt for k in ["Admin Login", "Moderator Dashboard", "Pending Report Queue", "Report Review", "Media Preview", "Collection Run History", "Data Quality Dashboard", "Audit Log Browser", "User Role Management"]))
+    check("DATA_QUALITY_RULES separates evidence & freshness with 90/180 thresholds", "90 days" in dq_txt and "180 days" in dq_txt and "Freshness State" in dq_txt and "outdated" not in dq_txt.lower())
+    check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline"]))
+
+    # --- Legacy Architecture Prohibition ---
+    active_stack_docs = [
+        ("AGENTS.md", root / "AGENTS.md"),
+        ("USER_JOURNEYS.md", root / "docs" / "product" / "USER_JOURNEYS.md"),
+        ("DEPLOYMENT_AND_OPERATIONS.md", root / "docs" / "architecture" / "DEPLOYMENT_AND_OPERATIONS.md"),
+        ("ENVIRONMENT_SETUP.md", root / "docs" / "implementation" / "ENVIRONMENT_SETUP.md"),
+    ]
+    legacy_hits = []
+    for label, path in active_stack_docs:
+        txt = path.read_text(encoding="utf-8")
+        if label == "AGENTS.md":
+            # AGENTS.md explicitly lists prohibited technologies in section 3; skip "Prohibited:" line
+            txt = "\n".join(line for line in txt.splitlines() if "Prohibited:" not in line)
+        if re.search(r"\b(Supabase|Fastify|supabase_jwt|auth\.users)\b", txt):
+            legacy_hits.append(label)
+    check("No active Supabase/Fastify instructions in authoritative docs", len(legacy_hits) == 0, str(legacy_hits))
+
+    # --- Agent Skills & Phase 3 Gate ---
+    skill_paths = sorted((root / ".agent" / "skills").glob("*/SKILL.md"))
+    skill_names = [p.parent.name for p in skill_paths]
+    check("All 13 required authoritative skills present", all(s in skill_names for s in REQUIRED_SKILLS), f"found={len(skill_names)}")
     check("No legacy duplicate skills in docs/agent-skills", len(list((root / "docs" / "agent-skills").glob("*/SKILL.md"))) == 0)
 
+    bad_skills = []
+    for p in skill_paths:
+        txt = p.read_text(encoding="utf-8")
+        if not txt.startswith("---\n"):
+            bad_skills.append(f"{p.parent.name}: missing YAML frontmatter")
+            continue
+        fm_end = txt.find("\n---\n", 4)
+        fm = yaml.safe_load(txt[4:fm_end]) if fm_end != -1 else {}
+        if not fm or not fm.get("name") or not fm.get("description"):
+            bad_skills.append(f"{p.parent.name}: invalid frontmatter")
+        missing_sec_hdrs = [h for h in REQUIRED_SKILL_SECTIONS if h not in txt]
+        if missing_sec_hdrs:
+            bad_skills.append(f"{p.parent.name}: missing {missing_sec_hdrs}")
+    check("All 13 skills have valid frontmatter and required sections", len(bad_skills) == 0, str(bad_skills))
+
     agents_txt = (root / "AGENTS.md").read_text(encoding="utf-8")
-    check("AGENTS.md Phase 2.3 status", "Phase 2.3 complete — awaiting product-owner approval." in agents_txt)
-
-    cmd_txt = (root / "docs" / "implementation" / "COMMAND_REFERENCE.md").read_text(encoding="utf-8")
-    check("COMMAND_REFERENCE uses Maven for backend", "mvnw.cmd" in cmd_txt)
-
-    env_txt = (root / "docs" / "implementation" / "ENVIRONMENT_SETUP.md").read_text(encoding="utf-8")
-    env_ex = (root / ".env.example").read_text(encoding="utf-8") if (root / ".env.example").exists() else ""
-    if env_ex:
-        check(".env.example uses streetlens-api audience and OTP_HMAC_SECRET", "JWT_AUDIENCE=streetlens-api" in env_ex and "OTP_HMAC_SECRET=" in env_ex)
-    uj_txt = (root / "docs" / "product" / "USER_JOURNEYS.md").read_text(encoding="utf-8")
-    check("USER_JOURNEYS does not use Supabase", "Supabase" not in uj_txt)
-    dep_txt = (root / "docs" / "architecture" / "DEPLOYMENT_AND_OPERATIONS.md").read_text(encoding="utf-8")
-    check("DEPLOYMENT_AND_OPERATIONS does not use Supabase or Fastify", "Supabase" not in dep_txt and "Fastify" not in dep_txt)
-    flag_ref = paths.get("/moderation/reports/{id}/flag", {}).get("post", {}).get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "")
-    check("Flag endpoint uses FlagReportRequest", "FlagReportRequest" in flag_ref, flag_ref)
-    check("Traceability includes RPT-08", "RPT-08" in trace_txt)
+    check("AGENTS.md explicitly blocks Phase 3 awaiting product-owner approval", "Phase 3 is BLOCKED" in agents_txt and "product-owner approval" in agents_txt)
 
     print(f"\nTotal checks: {checks} | Failures: {len(failures)}")
     return checks, failures

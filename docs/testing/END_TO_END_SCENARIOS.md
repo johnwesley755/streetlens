@@ -1,6 +1,10 @@
 # StreetLens — End-to-End Test Scenarios
 
-1. **E2E-01 (Guest Exploration):** Launch app -> Deny GPS -> Select Thoraipakkam -> Pan map -> Open Street Detail -> Verify `Unknown` badges & OSM source.
-2. **E2E-02 (Auth Lifecycle):** Register -> Verify email -> Login -> `GET /api/v1/users/me` -> Logout -> Verify token cleared.
-3. **E2E-03 (Report & Moderation):** User submits report with photo -> Appears in `My Reports` as `pending` -> Moderator approves in Web Admin -> Appears on public map.
-4. **E2E-04 (Account Deletion):** User deletes account -> `401` on subsequent API calls with old token.
+*Planned scenarios to be executed only after Phase 3 implementation approval.*
+
+1. **E2E-01 (Guest Exploration Without GPS):** Launch app -> Deny GPS -> Select Thoraipakkam manually -> Explore calls `GET /api/v1/areas/thoraipakkam/streets` (`GEO-08`) -> Open Map (`S-06`) -> Open Street Detail (`S-07`) -> Verify separate evidence (`unknown`/`not_mapped`) and freshness (`current`/`aging`/`stale`/`unknown`), OSM attribution, and `approvedReports[]`.
+2. **E2E-02 (Auth Lifecycle — Google & Email OTP):** Sign in via Firebase Google exchange (`AUTH-04`) and separately via Email OTP (`AUTH-01`..`AUTH-02`) -> Verify `GET /api/v1/users/me` -> Trigger `401` single-flight refresh (`AUTH-05`) -> Logout (`AUTH-06`) -> Verify refresh token revoked and storage cleared.
+3. **E2E-03 (Draft-First Report, Cloudinary Verify & Moderation):** Authenticated user creates `draft` (`POST /reports`) -> signs upload (`RPT-06`) -> uploads photo to Cloudinary -> confirms with `cloudinaryPublicId` (`RPT-07`, server verifies independently) -> submits (`RPT-08`, `draft` -> `pending`) -> Moderator approves (`MOD-03`) in Web Admin -> Report appears in `GET /api/v1/map/geojson` and `S-07` `approvedReports[]`. Also test zero-photo submission.
+4. **E2E-04 (Account Deletion):** User deletes account (`DELETE /api/v1/users/me`) -> `user_profiles` soft-deleted/anonymized, refresh tokens revoked, `audit_logs` entry written, refresh returns `401`.
+5. **E2E-05 (Draft Edit/Delete vs Pending Withdraw):** User creates `draft` -> edits (`PATCH`, `200`) -> deletes (`DELETE`, `204 Draft deleted`). User creates a second `draft` -> submits (`RPT-08`, `pending`) -> verifies `PATCH`/`DELETE` return `409 Conflict` -> calls `POST /reports/{id}/withdraw` (`RPT-09`) -> verifies `status == withdrawn` and history row recorded.
+6. **E2E-06 (OSM Data Pipeline & Admin Operations):** Run Python OSM pipeline for 5 OMR pilot areas with empty `user_reports` -> verify valid `EPSG:4326` PostGIS rows -> Admin inspects `GET /api/v1/admin/collection-runs` (`ADM-01`) and `GET /api/v1/admin/data-quality` (`ADM-02`).

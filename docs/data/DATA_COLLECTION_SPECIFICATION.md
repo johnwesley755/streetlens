@@ -1,23 +1,51 @@
-# StreetLens — Data Collection Specification (Phase 2.2)
+# StreetLens — Data Collection Specification
 
-## 1. Pipeline Overview
-The Python pipeline (`data-pipeline/`) runs independently of user reports for the 5 OMR pilot areas (Perungudi, Kandhanchavadi, Thoraipakkam, Sholinganallur, Navalur).
+**Stack:** Python 3.11+ (`osmnx`, `geopandas`, `shapely`, `httpx`, `pandas`, `psycopg`)  
+**Scope:** Independent baseline ingestion for the 5 OMR pilot areas (Perungudi, Kandhanchavadi, Thoraipakkam, Sholinganallur, Navalur).  
+**Status:** Specification only (no collector code implemented yet).
 
-## 2. OSM Tag Mapping Table (12 Required Attributes)
-| OSM Tag | Normalized Field | Mapping | Missing-Tag Behaviour | Limitations |
+---
+
+## 1. End-to-End Pipeline Workflow
+1. **Pilot-Area Boundary Selection:** Load each active `pilot_areas.boundary` (`MultiPolygon`, `EPSG:4326`) from PostgreSQL (or versioned seed GeoJSON for initial bootstrap).
+2. **Overpass / OSM Query Strategy:** Query per pilot-area bounding box/polygon via Overpass API (`httpx`), requesting:
+   - `way["highway"]` (excluding `proposed`, `construction`, `raceway`)
+   - `node["highway"="crossing"]` and `way["footway"="crossing"]`
+   - Sidewalk/footway ways (`way["highway"="footway"]`, `way["sidewalk"]`)
+3. **Rate Limiting, Retry & Backoff:** Respect Overpass usage policy (sequential per-area queries, minimum 2s pause between areas, explicit `User-Agent`, exponential backoff `2s -> 4s -> 8s -> 16s`, max 4 retries on `429`/`5xx`/timeout).
+4. **Raw Source Preservation:** Save raw JSON responses locally under run-scoped artifacts (`data-pipeline/artifacts/<run_id>/<area_slug>.json`, gitignored) and store original element tags in `infrastructure_observations.raw_tags` (`jsonb`).
+5. **Tag Normalization (12 Required Attributes):**
+
+| OSM Tag | DB Field | Accepted Values -> Normalized | Missing-Tag Behaviour | Limitations |
 |---|---|---|---|---|
-| `highway` | `highway_type` | Direct string | Skip non-road ways | Classification varies |
-| `footway` | `footpath_status` | `sidewalk`/`crossing` -> `present` | `unknown` | Missing != `absent` |
-| `sidewalk` | `footpath_status` | `both/left/right/yes` -> `present`; `no` -> `absent` | `not_mapped` | Often untagged in Chennai |
-| `surface` | `surface` | `paved/asphalt/concrete` -> normalized | `null` (`unknown`) | Condition not implied |
-| `width` | `width_meters` | Numeric meters | `null` | Rarely mapped |
-| `kerb` | `kerb_type` | `flush/lowered/raised` | `unknown` | Node-level only |
+| `highway` | `roads.highway_type` | Direct string | Skip non-road ways | Classification varies |
+| `footway` | `road_segments.footpath_status` | `sidewalk`/`crossing` -> `present` | `unknown` | Missing != `absent` |
+| `sidewalk` | `road_segments.footpath_status` | `both`/`left`/`right`/`yes` -> `present`; `no` -> `absent` | `not_mapped` | Often untagged in Chennai |
+| `surface` | `pedestrian_segments.surface` | Lowercase trimmed enum | `null` | Condition not implied |
+| `width` | `pedestrian_segments.width_meters` | Parsed numeric meters | `null` | Rarely mapped |
+| `kerb` | `pedestrian_segments.kerb_type` / `crossings.kerb` | `flush`/`lowered`/`raised` | `unknown` | Usually node-level only |
 | `tactile_paving` | `tactile_paving` | `yes` -> `present`; `no` -> `absent` | `unknown` | Incomplete coverage |
-| `lit` | `lit` | `yes` -> `present`; `no` -> `absent` | `unknown` | Working status unknown |
-| `wheelchair` | `accessibility_status` | `yes/limited/no` | `unknown` | Never guarantee accessibility |
-| `crossing` | `crossing_type` | `traffic_signals/zebra/unmarked` | `unknown` | Signal timing unknown |
-| `smoothness` | `smoothness` | Direct enum | `unknown` | Subjective |
-| `incline` | `incline` | Direct string | `unknown` | Rarely mapped |
+| `lit` | `pedestrian_segments.lit` | `yes` -> `present`; `no` -> `absent` | `unknown` | Working status unknown |
+| `wheelchair` | `road_segments.accessibility_status` | `yes` -> `present`; `no` -> `absent`; `limited` -> `conflicting` (annotated) | `unknown` | Never guarantee accessibility |
+| `crossing` | `crossings.crossing_type` | `traffic_signals`/`zebra`/`unmarked`/`island` | `unknown` | Signal timing unknown |
+| `smoothness` | `infrastructure_observations` | Lowercase string | Skip (not fabricated) | Subjective |
+| `incline` | `infrastructure_observations` | Raw string | Skip (not fabricated) | Rarely mapped |
 
-## 3. Attribution & ODbL
-OpenStreetMap data is licensed under **ODbL 1.0**; UI and API responses must display `"OpenStreetMap contributors"` attribution.
+6. **Geometry Validation & Repair Policy:**
+   - Ensure `EPSG:4326` (`lon`, `lat` ordering).
+   - Validate every geometry with `shapely.is_valid`. Apply `shapely.make_valid` only when topology repair succeeds cleanly without collapsing a `LineString`/`MultiPolygon`; otherwise log and skip the record (never crash the run).
+7. **Road Segmentation:** Split long OSM ways at intersections or attribute-change points; compute `length_meters` on a geodesic/projected calculation (`::geography` or UTM Zone 44N `EPSG:32644`).
+8. **Pedestrian Segment & Sidewalk Side Interpretation:** Extract `side` (`left`, `right`, `both`, `unknown`) from `sidewalk` / `sidewalk:left` / `sidewalk:right` tags and associate with the parent `road_segment_id`.
+9. **Crossing Extraction:** Extract `highway=crossing` nodes as `Point` (`EPSG:4326`), snapping `road_segment_id` to the nearest segment within 15m (leave `NULL` if none).
+10. **Deduplication & Stable Identifiers:** Use OSM native IDs (`osm_way_id` for `roads`, `osm_node_id` for `crossings`) as `UNIQUE` upsert keys.
+11. **Incremental Synchronization & Idempotent Upserts:** Use `INSERT ... ON CONFLICT (osm_way_id) DO UPDATE` inside per-area PostgreSQL transactions so re-running produces zero duplicates. Deleted OSM ways are **not** hard-deleted automatically; mark/review stale ways after verification to avoid breaking foreign keys.
+12. **User Report Isolation:** Pipeline **never** modifies or deletes rows in `user_reports`, `report_media`, `report_status_history`, or `moderation_actions`.
+13. **Partial Failure Recovery & Run Tracking:** Insert `collection_runs` (`status='running'`) at start. If 1 of 5 areas fails, commit successful areas and finish run with `status='partial'` and `error_summary`. Compute `data_quality_metrics` after each area commit.
+14. **Provenance & ODbL Attribution:** Every `infrastructure_observations` row links to `data_sources` (`OpenStreetMap`) with `observed_at` (OSM element timestamp if available, else `NULL`) and `retrieved_at`. UI/API must display `"© OpenStreetMap contributors"` (ODbL 1.0).
+
+---
+
+## 2. Non-Negotiable Data Honesty Rules
+- Missing OSM tags **never** mean `absent`.
+- Periodic OSM ingestion is **never** presented as real-time data.
+- Vehicle traffic (future optional source) is **never** used to infer pedestrian crowding.

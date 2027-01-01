@@ -1,33 +1,54 @@
 # StreetLens — Acceptance Criteria
 
-Every MVP feature must satisfy these verifiable criteria before release:
+Every MVP feature must satisfy these verifiable criteria before release (verified only after Phase 3 approval):
 
-## AC-01: Guest Exploration & No Mandatory Login
+## AC-01: Guest Exploration Without Login or GPS (`GEO-001`, `GEO-002`, `MAP-001`)
 - **Given** a fresh install with no account and denied location permission,
-- **When** the user opens StreetLens and selects "Thoraipakkam" manually,
-- **Then** the map renders OMR roads, footpath segments, crossings, and approved reports without prompting for login.
+- **When** the user selects "Thoraipakkam" manually,
+- **Then** Explore calls `GET /api/v1/areas/thoraipakkam/streets` (`GEO-08`) and renders paginated streets and map layers without prompting for login or GPS.
 
-## AC-02: Honest Infrastructure Representation
+## AC-02: Separate Evidence Status & Freshness (`MAP-002`)
 - **Given** a road segment with no `wheelchair` or `tactile_paving` tags in OSM,
-- **When** the user views Street Detail,
-- **Then** the UI displays `Unknown` or `Not Mapped` (never `Accessible` or `Absent`), along with source (`OpenStreetMap`) and `last_updated_at`.
+- **When** the user views Street Detail (`S-07`),
+- **Then** the UI displays evidence status `unknown` or `not_mapped` (never `present` or `absent`), freshness state (`current`, `aging`, `stale`, `unknown`) separately, source (`OpenStreetMap contributors`), and `observedAt`.
 
-## AC-03: Authentication & Session Security
-- **Given** an unverified or expired JWT,
-- **When** a client calls `POST /api/v1/reports`,
-- **Then** the backend returns `401 Unauthorized` and no report is created.
+## AC-03: Authentication & RS256 Session Security (`AUTH-001`, `AUTH-002`, `AUTH-003`, `SEC-001`)
+- **Given** a missing, invalid, non-RS256, wrong-audience, or expired JWT,
+- **When** a client calls any protected endpoint (e.g., `POST /api/v1/reports`),
+- **Then** Spring Security returns `401 Unauthorized` and no mutation occurs.
+- **And** reusing a rotated refresh token revokes the entire `family_id` and returns `401 Unauthorized`.
 
-## AC-04: Report Submission & Ownership
-- **Given** User A creates a report,
-- **When** User B attempts `GET /api/v1/reports/:id`, `PATCH /api/v1/reports/:id`, or `DELETE /api/v1/reports/:id` for User A's `pending` report,
-- **Then** the backend returns `403 Forbidden` (or `404` per policy) and logs the authorization failure.
+## AC-04: Draft-First Reporting, Cloudinary Verification & Ownership (`RPT-001`, `RPT-08`)
+- **Given** an authenticated user creates a report via `POST /api/v1/reports`,
+- **Then** it is created with status `draft` and does **not** appear in the moderation queue.
+- **When** the user attaches 0–3 optional photos via `media/sign` -> Cloudinary -> `media` (sending only `cloudinaryPublicId`),
+- **Then** Spring Boot independently verifies the asset with Cloudinary before attaching it.
+- **When** the user calls `POST /api/v1/reports/{id}/submit` (`RPT-08`),
+- **Then** status transitions atomically `draft` -> `pending` and a `report_status_history` row is recorded.
+- **When** User B attempts to access/edit/delete/sign/submit User A's report,
+- **Then** the backend returns `403 Forbidden`.
 
-## AC-05: Moderation Workflow
+## AC-05: Pending Edit Prohibition & Explicit Withdrawal (`RPT-002`, `RPT-09`)
+- **Given** a user's own `draft` report,
+- **When** the user calls `PATCH /api/v1/reports/{id}` or `DELETE /api/v1/reports/{id}`,
+- **Then** the edit returns `200` and the delete returns `204` (`Draft deleted`).
+- **Given** a user's own `pending` report,
+- **When** the user calls `PATCH /api/v1/reports/{id}` or `DELETE /api/v1/reports/{id}`,
+- **Then** the backend rejects the request with `409 Conflict`.
+- **When** the user calls `POST /api/v1/reports/{id}/withdraw` (`RPT-09`),
+- **Then** status transitions `pending` -> `withdrawn`, `report_status_history` records the transition, and the report is removed from the active moderation queue.
+
+## AC-06: Moderation State Transitions & Audit Trail (`MOD-001`, `ADM-001`)
 - **Given** a `pending` report,
-- **When** a Moderator approves it via `POST /api/v1/moderation/reports/:id/approve`,
-- **Then** the report status becomes `approved`, a `moderation_actions` row and `audit_logs` row are created, and the report appears in `GET /api/v1/map/geojson`.
+- **When** a Moderator approves it (`MOD-03`), rejects it with mandatory `reason` (`MOD-04`), or flags it with mandatory `reason` (`MOD-05`),
+- **Then** `moderation_actions`, `report_status_history`, and `audit_logs` rows are written, and only `approved` reports appear on `GET /api/v1/map/geojson` and `GET /api/v1/streets/{id}`.
+- **And** a `rejected` or `withdrawn` report cannot be approved (`409 Conflict`).
 
-## AC-06: Data Pipeline Independence
+## AC-07: Data Pipeline Independence & Honesty (`DATA-001`)
 - **Given** an empty `user_reports` table,
 - **When** the Python OSM collector and importer run for the 5 OMR pilot areas,
-- **Then** `pilot_areas`, `roads`, `road_segments`, `pedestrian_segments`, `crossings`, and `collection_runs` are populated with valid PostGIS geometries.
+- **Then** `pilot_areas`, `roads`, `road_segments`, `pedestrian_segments`, `crossings`, `infrastructure_observations`, `collection_runs`, and `data_quality_metrics` are populated with valid `EPSG:4326` geometries without overwriting any `user_reports`.
+
+## AC-08: Account Deletion (`USR-001`)
+- **Given** an authenticated user calls `DELETE /api/v1/users/me`,
+- **Then** `user_profiles` is soft-deleted/anonymized, all `refresh_tokens` are revoked, `audit_logs` records the deletion, and Firebase identity is deleted if present.

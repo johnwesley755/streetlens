@@ -1,20 +1,89 @@
-# StreetLens — Database Design & Geospatial Model (Phase 2.1)
+# StreetLens — Database Design & Geospatial Model
 
-**Engine:** Neon PostgreSQL 16 + PostGIS (`NEEDS VERIFICATION` on target Neon tier)  
-**Migrations:** Flyway (`V1__init_schema.sql` .. `V6__audit_and_indexes.sql`), `spring.jpa.hibernate.ddl-auto=validate`
+**Canonical Schema Catalogue:** [database-schema-reference.yaml](database-schema-reference.yaml)  
+**Engine:** Neon PostgreSQL + PostGIS (`EPSG:4326`) — *PostGIS availability & tier limits `NEEDS VERIFICATION`*  
+**Migrations:** Flyway (proposed sequence below; no SQL migrations created yet); `spring.jpa.hibernate.ddl-auto=validate`  
+**Timestamps:** All timestamps use UTC `timestamptz`.
 
-## 1. Identity & Token Tables
-- **`user_profiles`**: `id` (`uuid` PK), `firebase_uid` (`varchar(128)` UNIQUE, nullable), `email` (`varchar(255)` UNIQUE NOT NULL), `display_name` (`varchar(80)` NOT NULL), `account_status` (`varchar(24)` CHECK IN `('active','suspended','deleted')`), `preferred_area_id` (`uuid` FK -> `pilot_areas.id`), `created_at`, `updated_at`, `deleted_at`.
-  - *Identity Rule:* Google Sign-In (`firebase_uid`) and Email OTP users map to `user_profiles.id` without auto-merging unverified accounts.
-- **`roles`** (`id`, `name` UNIQUE) & **`user_roles`** (`user_id` FK, `role_id` FK, `assigned_by`, `assigned_at`, PK `(user_id, role_id)`).
-- **`refresh_tokens`**: `id` (`uuid` PK), `user_id` (`uuid` FK), `family_id` (`uuid` NOT NULL), `token_hash` (`varchar(64)` UNIQUE NOT NULL), `expires_at` (`timestamptz` NOT NULL), `revoked_at` (`timestamptz`), `replaced_by_token_id` (`uuid`), `created_at`. Index on `(user_id, family_id)`.
-- **`email_otp_challenges`**: `id` (`uuid` PK), `email` (`varchar(255)` NOT NULL), `otp_hash` (`varchar(128)` NOT NULL), `attempts` (`int` DEFAULT 0 CHECK `<= 5`), `expires_at`, `consumed_at`, `created_at`.
+---
 
-## 2. Geospatial Model (EPSG:4326, GiST Indexes)
-- **`pilot_areas`**: `boundary` `geometry(MultiPolygon, 4326)` with `GIST` index.
-- **`roads`**: `geometry` `geometry(LineString, 4326)` with `GIST` index, `osm_way_id` UNIQUE.
-- **`road_segments`**: `geometry` `geometry(LineString, 4326)` with `GIST` index, `footpath_status`, `accessibility_status`, `last_updated_at`.
-- **`pedestrian_segments`**: `geometry` `geometry(LineString, 4326)` with `GIST` index, `side`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`.
-- **`crossings`**: `geometry` `geometry(Point, 4326)` with `GIST` index, `osm_node_id` UNIQUE.
-- **`user_reports`**: `location` `geometry(Point, 4326)` with `GIST` index, `status` CHECK IN `('draft','pending','approved','rejected','flagged','resolved','expired','withdrawn')`.
-- **Distance & BBox Queries:** Use `::geography` cast for meter-based `ST_DWithin` (e.g., 50m duplicate check) and `ST_Intersects(geometry, ST_MakeEnvelope(minLon, minLat, maxLon, maxLat, 4326))` for map viewport.
+## 1. Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    pilot_areas ||--o{ roads : contains
+    roads ||--o{ road_segments : splits_into
+    road_segments ||--o{ pedestrian_segments : has
+    road_segments ||--o{ crossings : has
+    road_segments ||--o{ infrastructure_observations : records
+    data_sources ||--o{ infrastructure_observations : provides
+    data_sources ||--o{ collection_runs : executes
+    pilot_areas ||--o{ collection_runs : scopes
+    collection_runs ||--o{ data_quality_metrics : computes
+    pilot_areas ||--o{ data_quality_metrics : summarizes
+    user_profiles ||--o{ user_roles : assigned
+    roles ||--o{ user_roles : grants
+    user_profiles ||--o{ refresh_tokens : owns
+    refresh_tokens ||--o| refresh_tokens : replaced_by
+    user_profiles ||--o{ user_reports : submits
+    pilot_areas ||--o{ user_reports : locates
+    road_segments ||--o{ user_reports : references
+    user_reports ||--o{ report_media : attaches
+    user_reports ||--o{ report_status_history : tracks
+    user_reports ||--o{ moderation_actions : reviewed_by
+    user_profiles ||--o{ moderation_actions : performs
+    user_profiles ||--o{ audit_logs : triggers
+```
+
+---
+
+## 2. Tables Overview (19 Tables)
+Exact column types, nullability, defaults, PKs, FKs, `ON DELETE` rules, unique/check constraints, and indexes are canonically defined in [database-schema-reference.yaml](database-schema-reference.yaml).
+
+### Identity & Security
+1. **`user_profiles`** — Application-owned UUID identity (`id`). `firebase_uid` is nullable & UNIQUE (populated only for Google Sign-In). `email` is UNIQUE. `account_status` IN `('active','suspended','deleted')`. `preferred_area_id` -> `pilot_areas.id` (`ON DELETE SET NULL`).
+2. **`roles`** — Canonical lookup (`'user'`, `'moderator'`, `'admin'`).
+3. **`user_roles`** — Sole RBAC authorization authority. Composite PK `(user_id, role_id)`. `user_id` -> `user_profiles.id` (`ON DELETE CASCADE`); `role_id` -> `roles.id` (`ON DELETE RESTRICT`).
+4. **`refresh_tokens`** — Opaque 256-bit refresh tokens stored as 64-char SHA-256 hex `token_hash` (UNIQUE). `family_id` groups rotation chains so reuse detection revokes the entire family. Self-referencing `replaced_by_token_id` -> `refresh_tokens.id` (`ON DELETE SET NULL`).
+5. **`email_otp_challenges`** — Keyed **HMAC-SHA-256** `otp_hash` (`char(64)`), `attempts` (`0..5`), `expires_at`, `consumed_at`. Indexed on `(email, created_at)` and `expires_at`.
+
+### Geographic Baseline (Independent of User Reports)
+6. **`pilot_areas`** — `boundary geometry(MultiPolygon, 4326)` with `GIST` index.
+7. **`roads`** — `osm_way_id` UNIQUE, `pilot_area_id` -> `pilot_areas.id` (`ON DELETE RESTRICT`), `geometry geometry(LineString, 4326)` with `GIST` index.
+8. **`road_segments`** — Latest reconciled segment state; `footpath_status` and `accessibility_status` CHECK IN `('present','absent','unknown','not_mapped','conflicting')` (never `'outdated'`). `geometry geometry(LineString, 4326)` with `GIST` index.
+9. **`pedestrian_segments`** — `side` IN `('left','right','both','unknown')`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`, `geometry geometry(LineString, 4326)` with `GIST` index.
+10. **`crossings`** — `osm_node_id` UNIQUE, `road_segment_id` -> `road_segments.id` (`ON DELETE SET NULL`), `crossing_type`, `tactile_paving`, `kerb`, `geometry geometry(Point, 4326)` with `GIST` index.
+11. **`infrastructure_observations`** — **Immutable historical observations** storing `source_id`, `attribute`, `value`, optional `raw_tags` (`jsonb`), nullable `observed_at`, and `retrieved_at`.
+
+### Community Reporting & Moderation
+12. **`user_reports`** — Kept strictly separate from OSM tables so pipeline re-imports never overwrite user reports. `status` CHECK IN `('draft','pending','approved','rejected','flagged','resolved','expired','withdrawn')`. `location geometry(Point, 4326)` with `GIST` index. `version` supports optimistic concurrency locking.
+13. **`report_media`** — `cloudinary_public_id` UNIQUE (prevents duplicate attachment), `mime_type` IN `('image/jpeg','image/png','image/webp')`, `size_bytes` (`1..5242880`). `report_id` -> `user_reports.id` (`ON DELETE CASCADE`).
+14. **`report_status_history`** — Append-only timeline of all transitions (`draft`, `pending`, `approved`, `rejected`, `flagged`, `resolved`, `expired`, `withdrawn`).
+15. **`moderation_actions`** — Immutable moderator/admin action log (`approve`, `reject`, `flag`, `resolve`, `expire`).
+
+### Pipeline & Operations
+16. **`data_sources`** — Source registry (`name`, `license`, `base_url`).
+17. **`collection_runs`** — Pipeline execution history (`running`, `success`, `partial`, `failed`).
+18. **`data_quality_metrics`** — Per-area coverage summary per collection run (`mapped_footpath_pct` `0..100`).
+19. **`audit_logs`** — Immutable security, moderation, role-change, and account-deletion log (`metadata jsonb`).
+
+---
+
+## 3. PostGIS Spatial Queries (`EPSG:4326`)
+- **Distance queries (meters):** Cast to `::geography` (e.g., `ST_DWithin(location::geography, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, 50)` for the 50m duplicate-report check).
+- **Map viewport bounding box:** `ST_Intersects(geometry, ST_MakeEnvelope(:minLon, :minLat, :maxLon, :maxLat, 4326))` (uses `GIST` indexes).
+- **Geometry validity:** All ingested geometries must pass `ST_IsValid(geometry)` before insert/update.
+
+---
+
+## 4. Retention, Anonymisation & Proposed Flyway Order
+- **Refresh tokens & OTP challenges:** Purge expired/consumed rows older than 30 days via scheduled cleanup job.
+- **Report media:** Cascade-delete metadata when a `draft` is deleted; enqueue Cloudinary asset deletion asynchronously.
+- **PII & account deletion:** Soft-delete `user_profiles` (`account_status='deleted'`, `deleted_at=now()`, overwrite `display_name='Deleted User'`, scrub `email` to anonymized tombstone), revoke all `refresh_tokens`, delete Firebase user if linked, retain anonymized `user_reports` only if needed for public history.
+- **Audit logs:** Retain append-only (minimum 1 year recommended; legal retention period `NEEDS VERIFICATION`).
+- **Proposed Flyway sequence (NOT yet created):**
+  1. `V1__enable_postgis_and_identity.sql` (`user_profiles`, `roles`, `user_roles`, `refresh_tokens`, `email_otp_challenges`)
+  2. `V2__geographic_baseline.sql` (`pilot_areas`, `roads`, `road_segments`, `pedestrian_segments`, `crossings`, `data_sources`, `infrastructure_observations`)
+  3. `V3__reporting_and_moderation.sql` (`user_reports`, `report_media`, `report_status_history`, `moderation_actions`)
+  4. `V4__pipeline_and_audit.sql` (`collection_runs`, `data_quality_metrics`, `audit_logs`)
+  5. `V5__seed_roles_and_omr_areas.sql` (seed `user`, `moderator`, `admin` roles + 5 OMR pilot areas + `OpenStreetMap` source)

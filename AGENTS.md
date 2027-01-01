@@ -1,11 +1,18 @@
 # StreetLens — Master AI Agent Instructions (`AGENTS.md`)
 
-**Phase:** Phase 2.3 complete — awaiting product-owner approval.  
-**Rule:** Every coding agent MUST read this file before making any source-code changes.
+**Status:** Documentation and agent skills closure complete — **Phase 3 is BLOCKED awaiting explicit product-owner approval.**  
+**Rule:** Every AI agent MUST read this file before modifying any documentation or code.
 
 ---
 
-## 1. Product Context
+## 1. Phase 3 Approval Gate (Mandatory)
+- **No application implementation is currently authorized.**
+- Do NOT create `apps/backend`, `apps/mobile`, `apps/admin`, `data-pipeline`, Flyway SQL migrations, live database objects, credentials, or deployments unless the product owner explicitly approves Phase 3 in a new instruction.
+- Authorized work right now is limited to documentation, OpenAPI/schema specifications, agent skills, safe `.env.example` placeholders, and documentation validation scripts/tests.
+
+---
+
+## 2. Product Context
 StreetLens is a mobile-first street intelligence and pedestrian exploration application for OMR (Old Mahabalipuram Road), Chennai, Tamil Nadu, India:
 1. Perungudi
 2. Kandhanchavadi
@@ -14,32 +21,57 @@ StreetLens is a mobile-first street intelligence and pedestrian exploration appl
 5. Navalur
 
 - **Non-Negotiable Rules:**
-  - Guest browsing (map, search, street details) must work without login or GPS.
+  - Guest browsing (map, area selection, search, street details) must work without login or GPS.
   - Never infer pedestrian crowding from vehicle traffic.
   - Never treat missing OSM tags as `absent` (use `unknown` or `not_mapped`).
   - Never promise guaranteed wheelchair accessibility from incomplete tags.
+  - Keep **evidence status** (`present`, `absent`, `unknown`, `not_mapped`, `conflicting`) strictly separate from **freshness** (`current`, `aging`, `stale`, `unknown`).
 
-## 2. Mandatory Technology Stack
+---
+
+## 3. Mandatory Technology Stack
 - **Mobile (`apps/mobile`):** Flutter, Dart, Material 3, Riverpod, GoRouter, Dio, `flutter_secure_storage`, `flutter_map`, Firebase Auth SDK (Google Sign-In). Android first, iOS-compatible.
-- **Backend (`apps/backend`):** Java 21 LTS, Spring Boot 3.x (Modular Monolith), Spring Security, Maven, Spring Data JPA, Hibernate, Flyway, Bean Validation, `springdoc-openapi`.
-- **Database:** Neon PostgreSQL + PostGIS (`EPSG:4326`), managed via Flyway migrations.
-- **Auth & Tokens:** Firebase Auth (Google Sign-In) + Backend-controlled Email OTP registration -> **Backend-issued Application Access JWT + Refresh Token**.
-- **Media Storage:** Cloudinary (optional report photos; backend-signed upload; no secrets in Flutter).
-- **Data Pipeline (`data-pipeline/`):** Python 3.11+ (`osmnx`, `geopandas`, `shapely`, `httpx`, `pandas`). Independent of Spring Boot API.
+- **Backend (`apps/backend`):** Java 21 LTS, Spring Boot 3.x (Modular Monolith), Spring Security, Maven Wrapper (`.\mvnw.cmd`), Spring Data JPA, Hibernate, Flyway, Jakarta Bean Validation, `springdoc-openapi`, Firebase Admin SDK.
+- **Database:** Neon PostgreSQL + PostGIS (`EPSG:4326`), managed via Flyway migrations (`spring.jpa.hibernate.ddl-auto=validate`).
+- **Web Admin (`apps/admin`):** React, Vite, TypeScript static SPA. Node.js/npm is allowed **only** for React frontend tooling.
+- **Media Storage:** Cloudinary (optional report photos; backend-signed direct upload; independent server-side verification; zero secrets in Flutter).
+- **Data Pipeline (`data-pipeline/`):** Python 3.11+ (`osmnx`, `geopandas`, `shapely`, `httpx`, `pandas`, `psycopg`). Independent of Spring Boot API.
+- **Prohibited:** Express, Fastify, Node.js backend, Supabase Auth, Supabase JWT, Firebase database, direct database access from Flutter, microservices for MVP.
 
-## 3. Authentication & Header Contract
-- All protected backend endpoints require: `Authorization: Bearer <ACCESS_TOKEN>`
-- Dio interceptor attaches this header automatically; screens never construct auth headers manually.
-- `401 Unauthorized` = missing/invalid/expired token. `403 Forbidden` = authenticated principal lacks role/ownership.
-- Roles (`user`, `moderator`, `admin`) are resolved server-side from PostgreSQL `user_roles`, never from client-supplied claims.
+---
 
-## 4. Secret Management & Security
-- **Zero secrets in Flutter:** Never embed Firebase service-account JSON, JWT signing keys, Neon DB URLs, or Cloudinary API secrets in `apps/mobile`.
+## 4. Canonical Authentication & Authorization Contract
+- **Google Sign-In:** Flutter Firebase Auth -> Firebase ID token sent *once* to `POST /api/v1/auth/firebase-exchange` -> Spring Boot verifies via Firebase Admin SDK -> issues StreetLens Access JWT + opaque Refresh Token.
+- **Email OTP:** Backend-controlled 6-digit `SecureRandom` code, keyed **HMAC-SHA-256** (`OTP_HMAC_SECRET`), constant-time verification, 10-minute TTL, max 5 attempts, 60-second resend cooldown, single-use, anti-enumeration `202 Accepted`.
+- **Application Access JWT:** **RS256 only** (RSA 2048-bit), `iss=streetlens-api`, `aud=streetlens-api`, `sub=user_profiles.id`, required `jti`, 15-minute TTL.
+- **Refresh Tokens:** 256-bit cryptographically secure opaque random token, stored as SHA-256 hash in PostgreSQL `refresh_tokens`, rotated on use, reuse detection revoking entire `family_id`.
+- **Header Contract:** All protected backend endpoints require `Authorization: Bearer <ACCESS_TOKEN>`. Flutter Dio `AuthInterceptor` attaches this automatically with single-flight refresh; screens never construct auth headers.
+- **Status Codes:** `401 Unauthorized` = missing/invalid/expired token. `403 Forbidden` = authenticated principal lacks role/ownership. `409 Conflict` = invalid state transition or concurrency conflict.
+- **RBAC Authority:** PostgreSQL `user_roles` is the **sole authorization authority**. Roles (`user`, `moderator`, `admin`) must NEVER be trusted from JWT claims or client-supplied payloads.
+
+---
+
+## 5. Authoritative Sources of Truth
+- **Product:** `docs/product/PRD.md`, `docs/product/MVP_SCOPE.md`
+- **API Contract:** `docs/api/openapi.yaml` (canonical), `docs/api/API_SPECIFICATION.md`, `docs/api/ADMIN_API_SPECIFICATION.md`
+- **Database:** `docs/architecture/database-schema-reference.yaml` (canonical), `docs/architecture/DATABASE_DESIGN.md`
+- **Auth & Security:** `docs/architecture/AUTHENTICATION_AND_AUTHORIZATION.md`, `docs/architecture/SECURITY_ARCHITECTURE.md`, `docs/architecture/TECH_STACK_AND_AUTH_DECISIONS.md`
+- **UX:** `docs/ux/MOBILE_SCREEN_SPECIFICATIONS.md`, `docs/ux/WEB_ADMIN_SCREEN_SPECIFICATIONS.md`, `docs/ux/NAVIGATION_AND_FLOWS.md`
+- **Data:** `docs/data/DATA_COLLECTION_SPECIFICATION.md`, `docs/data/DATA_QUALITY_RULES.md`, `docs/data/DATA_SOURCE_REGISTER.md`
+
+When two documents conflict, resolve the conflict against these authoritative sources and update the validator so it cannot regress.
+
+---
+
+## 6. Secret Management & Security
+- **Zero secrets in Flutter:** Never embed Firebase service-account JSON, RSA JWT private keys, `OTP_HMAC_SECRET`, Neon DB credentials, or `CLOUDINARY_API_SECRET` in `apps/mobile` or `apps/admin`.
 - **Ownership:** Every user-owned resource enforces `user_id = principal.id` server-side.
-- **OTP:** Never store plain-text OTPs or log them; hash with TTL and attempt limits.
+- **Logging:** Never log JWTs, refresh tokens, OTPs, SMTP passwords, or private keys.
 
-## 5. Agent Skill Discovery (`.agent/skills/`)
-Load the relevant `SKILL.md` before starting any task (see `docs/architecture/AGENT_SKILL_INDEX.md`):
+---
+
+## 7. Agent Skill Discovery (`.agent/skills/`)
+`.agent/skills/` is the **sole authoritative** executable skill directory (do NOT recreate skills in `docs/agent-skills/`). Load all relevant skills before starting a task (see `docs/architecture/AGENT_SKILL_INDEX.md`):
 - `.agent/skills/streetlens-core/SKILL.md`
 - `.agent/skills/streetlens-springboot-backend/SKILL.md`
 - `.agent/skills/streetlens-flutter-mobile/SKILL.md`
@@ -54,5 +86,8 @@ Load the relevant `SKILL.md` before starting any task (see `docs/architecture/AG
 - `.agent/skills/streetlens-admin-web/SKILL.md`
 - `.agent/skills/streetlens-documentation-orchestrator/SKILL.md`
 
-## 6. Testing & Completion Rules
-- Never mark a milestone complete without running automated tests (`mvn test`, `flutter test`, `pytest -v`) and reporting actual observed results.
+---
+
+## 8. Validation & Completion Rules
+- **Documentation validation (current phase):** Run `python tools\documentation-validation\validate_docs.py` and `python -m unittest discover -s tools\documentation-validation -v`.
+- **Future application milestones (only after Phase 3 approval):** Never mark a milestone complete without running automated tests (`.\mvnw.cmd test`, `flutter test`, `npm test` for `apps/admin`, `pytest -v` for `data-pipeline`) and reporting actual observed results.

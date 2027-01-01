@@ -1,13 +1,63 @@
 ---
 name: streetlens-neon-postgres
-description: Configure Neon PostgreSQL + PostGIS, Flyway migrations, Spring Data JPA, and spatial queries.
+description: Design and manage Neon PostgreSQL + PostGIS (EPSG:4326), Flyway migrations, Spring Data JPA mappings, and spatial queries.
 ---
 # StreetLens Neon PostgreSQL & PostGIS Skill
 
-- **Activation:** When writing Flyway migrations, JPA entities, or PostGIS spatial queries.
-- **Rules:**
-  1. Flyway (`database/migrations/` or `src/main/resources/db/migration`) is the single source of truth. Never alter production schema manually.
-  2. Use `EPSG:4326` (`geometry(Point/LineString/MultiPolygon, 4326)`) with `GIST` indexes; cast to `::geography` for meter-based `ST_DWithin` queries.
-  3. Always use `sslmode=require` for Neon connections; load credentials from environment variables.
-- **Verification:** Verify PostGIS extension availability on the target Neon plan before deployment (`NEEDS VERIFICATION`).
-- **Related Skills:** `streetlens-geospatial-data`, `streetlens-springboot-backend`.
+## Activation Conditions
+Load when modifying database specifications, writing (post-approval) Flyway migrations, JPA entities, spatial queries, or Neon connection configuration.
+
+## Purpose & Scope
+Maintain the canonical 19-table relational + PostGIS schema with strict integrity, spatial performance, and clear separation between OSM baseline data and user reports.
+
+## Responsibilities
+- Keep `docs/architecture/database-schema-reference.yaml` and `docs/architecture/DATABASE_DESIGN.md` strictly synchronized.
+- Use `EPSG:4326` geometry types with `GIST` indexes and `::geography` casts for meter-based distance queries.
+- Enforce `CHECK` constraints matching OpenAPI enums (including all 8 `user_reports` states and 5 evidence states).
+
+## Required Files to Read
+- `AGENTS.md`
+- `docs/architecture/database-schema-reference.yaml`
+- `docs/architecture/DATABASE_DESIGN.md`
+- `docs/data/DATA_QUALITY_RULES.md`
+
+## Technology & Architecture Rules
+- Neon PostgreSQL + PostGIS (`sslmode=require`); **PostGIS extension availability & tier limits remain `NEEDS VERIFICATION`**.
+- Flyway is the sole schema source of truth (`spring.jpa.hibernate.ddl-auto=validate`).
+- All timestamps use UTC `timestamptz`; all primary keys use `uuid` (except composite PK on `user_roles`).
+- `infrastructure_observations` is immutable/append-only; `user_reports` is isolated from OSM pipeline imports.
+
+## Workflow
+1. Verify table/column/FK changes in `database-schema-reference.yaml` first.
+2. Mirror exact changes in `DATABASE_DESIGN.md` and Mermaid ER diagram.
+3. Follow proposed Flyway order (`V1__enable_postgis_and_identity.sql` .. `V5__seed_roles_and_omr_areas.sql`) once Phase 3 is approved.
+4. Add `GIST` indexes for spatial columns and B-tree/composite indexes for foreign keys and filters.
+5. Verify queries with `ST_IsValid`, `ST_DWithin(...::geography, ...)`, and `ST_Intersects(geometry, ST_MakeEnvelope(...))`.
+
+## Security & Privacy Constraints
+- Load `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` strictly from environment variables.
+- Never allow direct PostgreSQL connections from Flutter or Web Admin.
+- Follow account deletion anonymisation rules in `DATABASE_DESIGN.md` (soft-delete `user_profiles`, scrub PII, revoke `refresh_tokens`).
+
+## Failure & Edge Cases
+- Never store `'outdated'` in `footpath_status` or `accessibility_status` (freshness is computed from `observed_at`).
+- Missing OSM tags must default to `'unknown'` or `'not_mapped'`, never `'absent'`.
+- `user_reports.status` must include `'draft'` and `'withdrawn'`.
+
+## Testing & Validation Requirements
+- Documentation phase: `python tools\documentation-validation\validate_docs.py`.
+- Post-approval: Flyway clean-migrate tests, constraint tests, `ST_IsValid` checks, and spatial query tests.
+
+## Completion Checklist
+- [ ] All 19 tables synchronized between YAML and Markdown.
+- [ ] Every FK target and `ON DELETE` behaviour defined.
+- [ ] `EPSG:4326` and `GIST` indexes defined on all spatial columns.
+- [ ] Retention and PII deletion policies documented.
+
+## Related Skills
+`streetlens-geospatial-data`, `streetlens-springboot-backend`, `streetlens-security-privacy`, `streetlens-testing`.
+
+## Prohibited Actions
+- Never use Supabase PostgreSQL or Firebase databases.
+- Never alter production schema manually outside Flyway.
+- Never create SQL migration files before explicit Phase 3 approval.
