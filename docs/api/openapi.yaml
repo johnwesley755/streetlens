@@ -32,6 +32,145 @@ components:
         accessToken: { type: string }
         refreshToken: { type: string }
         expiresInSeconds: { type: integer, example: 900 }
+    ValidationErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+    UserProfileResponse:
+      type: object
+      required: [id, email, displayName, accountStatus, roles]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        accountStatus: { type: string, enum: [active, suspended, deleted] }
+        roles: { type: array, items: { type: string } }
+    PilotAreaResponse:
+      type: object
+      required: [id, slug, name, city, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        city: { type: string }
+        isActive: { type: boolean }
+    StreetResponse:
+      type: object
+      required: [id, pilotAreaId, highwayType]
+      properties:
+        id: { type: string, format: uuid }
+        pilotAreaId: { type: string, format: uuid }
+        name: { type: string, nullable: true }
+        highwayType: { type: string }
+    RoadSegmentResponse:
+      type: object
+      required: [id, roadId, footpathStatus, accessibilityStatus, lastUpdatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        roadId: { type: string, format: uuid }
+        footpathStatus: { type: string, enum: [present, absent, unknown, not_mapped, conflicting, outdated] }
+        accessibilityStatus: { type: string }
+        lastUpdatedAt: { type: string, format: date-time }
+    PedestrianSegmentResponse:
+      type: object
+      required: [id, roadSegmentId, side, tactilePaving, lit]
+      properties:
+        id: { type: string, format: uuid }
+        roadSegmentId: { type: string, format: uuid }
+        side: { type: string }
+        surface: { type: string, nullable: true }
+        widthMeters: { type: number, nullable: true }
+        tactilePaving: { type: string }
+        lit: { type: string }
+    CrossingResponse:
+      type: object
+      required: [id, crossingType, tactilePaving]
+      properties:
+        id: { type: string, format: uuid }
+        crossingType: { type: string }
+        tactilePaving: { type: string }
+    GeoJsonFeatureCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type: { type: string, enum: [FeatureCollection] }
+        features: { type: array, items: { type: object } }
+    ReportCreateRequest:
+      type: object
+      required: [pilotAreaId, category, description, lat, lon]
+      properties:
+        pilotAreaId: { type: string, format: uuid }
+        roadSegmentId: { type: string, format: uuid, nullable: true }
+        category: { type: string }
+        description: { type: string, minLength: 10, maxLength: 500 }
+        lat: { type: number, format: double }
+        lon: { type: number, format: double }
+    ReportUpdateRequest:
+      type: object
+      properties:
+        category: { type: string }
+        description: { type: string, minLength: 10, maxLength: 500 }
+    ReportResponse:
+      type: object
+      required: [id, pilotAreaId, category, description, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        pilotAreaId: { type: string, format: uuid }
+        category: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [pending, approved, rejected, flagged, resolved, expired] }
+        createdAt: { type: string, format: date-time }
+    ReportMediaSignResponse:
+      type: object
+      required: [signature, timestamp, cloudName, apiKey, folder]
+      properties:
+        signature: { type: string }
+        timestamp: { type: integer }
+        cloudName: { type: string }
+        apiKey: { type: string }
+        folder: { type: string }
+    ReportMediaConfirmRequest:
+      type: object
+      required: [cloudinaryPublicId, secureUrl, mimeType, sizeBytes]
+      properties:
+        cloudinaryPublicId: { type: string }
+        secureUrl: { type: string, format: uri }
+        mimeType: { type: string }
+        sizeBytes: { type: integer, maximum: 5242880 }
+    ModerationReportResponse:
+      allOf:
+        - $ref: '#/components/schemas/ReportResponse'
+    CollectionRunResponse:
+      type: object
+      required: [id, status, recordsProcessed, startedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        recordsProcessed: { type: integer }
+        startedAt: { type: string, format: date-time }
+    DataQualityMetricsResponse:
+      type: object
+      required: [pilotAreaId, totalSegments, mappedFootpathPercentage]
+      properties:
+        pilotAreaId: { type: string, format: uuid }
+        totalSegments: { type: integer }
+        mappedFootpathPercentage: { type: number }
+    AuditLogResponse:
+      type: object
+      required: [id, actorId, action, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        action: { type: string }
+        createdAt: { type: string, format: date-time }
+    PaginatedResponse:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content: { type: array, items: { type: object } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
 paths:
   /health:
     get:
