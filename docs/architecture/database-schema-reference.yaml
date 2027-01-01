@@ -92,10 +92,10 @@ tables:
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
       pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }
-      osm_way_id: { type: bigint, nullable: true }
+      osm_way_id: { type: bigint, nullable: false }
       name: { type: varchar(255), nullable: true }
       highway_type: { type: varchar(64), nullable: false }
-      geometry: { type: "geometry(LineString, 4326)", nullable: false, srid: 4326 }
+      geometry: { type: "geometry(MultiLineString, 4326)", nullable: false, srid: 4326 }
       is_active: { type: boolean, nullable: false, default: true }
       last_synced_at: { type: timestamptz, nullable: false }
     indexes:
@@ -148,7 +148,7 @@ tables:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
       pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }
       road_segment_id: { type: uuid, nullable: true, fk: road_segments.id, on_delete: SET NULL }
-      osm_node_id: { type: bigint, nullable: true }
+      osm_node_id: { type: bigint, nullable: false }
       crossing_type: { type: varchar(32), nullable: false, default: "'unknown'" }
       tactile_paving: { type: varchar(24), nullable: false, default: "'unknown'", check: "tactile_paving IN ('present','absent','unknown','not_mapped','conflicting')" }
       kerb: { type: varchar(32), nullable: false, default: "'unknown'" }

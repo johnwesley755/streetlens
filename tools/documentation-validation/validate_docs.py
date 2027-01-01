@@ -234,6 +234,13 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           all("is_active" in db_tables.get(t, {}).get("columns", {}) for t in ["roads", "road_segments", "pedestrian_segments", "crossings"]))
     roads_uqs = [uc.get("columns", []) for uc in db_tables.get("roads", {}).get("unique_constraints", [])]
     cross_uqs = [uc.get("columns", []) for uc in db_tables.get("crossings", {}).get("unique_constraints", [])]
+    check("roads.geometry is MultiLineString SRID 4326 and road_segments.geometry is LineString SRID 4326",
+          db_tables.get("roads", {}).get("columns", {}).get("geometry", {}).get("type") == "geometry(MultiLineString, 4326)" and
+          db_tables.get("road_segments", {}).get("columns", {}).get("geometry", {}).get("type") == "geometry(LineString, 4326)")
+    check("roads.osm_way_id is NOT NULL",
+          db_tables.get("roads", {}).get("columns", {}).get("osm_way_id", {}).get("nullable") is False)
+    check("crossings.osm_node_id is NOT NULL",
+          db_tables.get("crossings", {}).get("columns", {}).get("osm_node_id", {}).get("nullable") is False)
     check("roads uses composite UNIQUE (pilot_area_id, osm_way_id) without global unique",
           ["pilot_area_id", "osm_way_id"] in roads_uqs and db_tables.get("roads", {}).get("columns", {}).get("osm_way_id", {}).get("unique") is not True)
     cross_pa = db_tables.get("crossings", {}).get("columns", {}).get("pilot_area_id", {})
@@ -252,7 +259,8 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("DB YAML user_reports status CHECK includes all 8 states", all(f"'{s}'" in ur_check for s in REPORT_STATES), ur_check)
 
     db_md = (root / "docs" / "architecture" / "DATABASE_DESIGN.md").read_text(encoding="utf-8")
-    check("DATABASE_DESIGN.md includes ER diagram, withdrawn status, and is_active filtering", "erDiagram" in db_md and "'withdrawn'" in db_md and "'draft'" in db_md and "is_active = true" in db_md)
+    check("DATABASE_DESIGN.md includes ER diagram with optional crossings relationship, withdrawn status, and is_active filtering",
+          "erDiagram" in db_md and "road_segments |o--o{ crossings" in db_md and "MultiLineString, 4326" in db_md and "'withdrawn'" in db_md and "'draft'" in db_md and "is_active = true" in db_md)
 
     # --- Auth & Security Consistency (ALL authoritative auth docs) ---
     auth_md = (root / "docs" / "architecture" / "AUTHENTICATION_AND_AUTHORIZATION.md").read_text(encoding="utf-8")
@@ -301,7 +309,10 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags, sidewalk:left/right, and idempotency keys", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "sidewalk:left", "sidewalk:right", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline", "source_segment_key", "source_ped_key", "geom_hash12"]))
     check("DATA_COLLECTION_SPECIFICATION scopes segment key by pilot_area_slug & handles collisions",
           "osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}" in dc_txt and ":c2" in dc_txt and "lexicographically smallest `slug`" in dc_txt)
-    check("DATA_COLLECTION_SPECIFICATION requires complete snapshot before deactivation", "complete, successfully validated snapshot" in dc_txt and "Four mandatory conditions" in dc_txt and "Overpass timeout" in dc_txt and "HTTP `429`" in dc_txt and "truncated response" in dc_txt)
+    check("DATA_COLLECTION_SPECIFICATION handles GeometryCollection, empty/0D touches, and shared-boundary road ownership",
+          "GeometryCollection" in dc_txt and "Empty or zero-dimensional" in dc_txt and "Shared-Boundary Road Ownership" in dc_txt)
+    check("DATA_COLLECTION_SPECIFICATION requires complete snapshot before deactivation (incl. Overpass remark & skipped_invalid_count)",
+          "complete, successfully validated snapshot" in dc_txt and "Four mandatory conditions" in dc_txt and "Overpass timeout" in dc_txt and "HTTP `429`" in dc_txt and "truncated response" in dc_txt and 'error/timeout/memory/runtime `"remark"`' in dc_txt and "skipped_invalid_count == 0" in dc_txt)
     check("DATABASE_DESIGN, DATA_FLOW, and skills align on composite UNIQUE pilot-area ownership",
           "UNIQUE (pilot_area_id, osm_way_id)" in db_md and
           "UNIQUE (pilot_area_id, osm_node_id)" in db_md and

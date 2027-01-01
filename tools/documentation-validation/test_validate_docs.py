@@ -175,8 +175,8 @@ class TestDocumentationValidator(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r = self._copy_repo(tmp)
             self._mutate(r, "docs/architecture/database-schema-reference.yaml",
-                         "highway_type: { type: varchar(64), nullable: false }\n      geometry: { type: \"geometry(LineString, 4326)\", nullable: false, srid: 4326 }\n      is_active: { type: boolean, nullable: false, default: true }",
-                         "highway_type: { type: varchar(64), nullable: false }\n      geometry: { type: \"geometry(LineString, 4326)\", nullable: false, srid: 4326 }")
+                         "highway_type: { type: varchar(64), nullable: false }\n      geometry: { type: \"geometry(MultiLineString, 4326)\", nullable: false, srid: 4326 }\n      is_active: { type: boolean, nullable: false, default: true }",
+                         "highway_type: { type: varchar(64), nullable: false }\n      geometry: { type: \"geometry(MultiLineString, 4326)\", nullable: false, srid: 4326 }")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("All 4 OSM tables" in f for f in failures))
 
@@ -214,8 +214,8 @@ class TestDocumentationValidator(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r = self._copy_repo(tmp)
             self._mutate(r, "docs/architecture/database-schema-reference.yaml",
-                         "osm_way_id: { type: bigint, nullable: true }",
-                         "osm_way_id: { type: bigint, nullable: true, unique: true }")
+                         "osm_way_id: { type: bigint, nullable: false }",
+                         "osm_way_id: { type: bigint, nullable: false, unique: true }")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("roads uses composite UNIQUE" in f for f in failures))
 
@@ -245,6 +245,60 @@ class TestDocumentationValidator(unittest.TestCase):
                          "osm:{osm_way_id}:seg:{geom_hash12}")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("pilot_area_slug" in f for f in failures))
+
+    def test_detects_roads_geometry_reverted_to_linestring(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "geometry: { type: \"geometry(MultiLineString, 4326)\", nullable: false, srid: 4326 }",
+                         "geometry: { type: \"geometry(LineString, 4326)\", nullable: false, srid: 4326 }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("MultiLineString" in f for f in failures))
+
+    def test_detects_nullable_roads_osm_way_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "osm_way_id: { type: bigint, nullable: false }",
+                         "osm_way_id: { type: bigint, nullable: true }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("roads.osm_way_id is NOT NULL" in f for f in failures))
+
+    def test_detects_nullable_crossings_osm_node_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "osm_node_id: { type: bigint, nullable: false }",
+                         "osm_node_id: { type: bigint, nullable: true }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("crossings.osm_node_id is NOT NULL" in f for f in failures))
+
+    def test_detects_mandatory_crossing_er_relationship(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/DATABASE_DESIGN.md",
+                         "road_segments |o--o{ crossings : snaps_to",
+                         "road_segments ||--o{ crossings : has")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("optional crossings relationship" in f for f in failures))
+
+    def test_detects_missing_overpass_remark_error_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_COLLECTION_SPECIFICATION.md",
+                         'error/timeout/memory/runtime `"remark"`',
+                         "errors")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("remark" in f for f in failures))
+
+    def test_detects_missing_geometry_collection_handling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_COLLECTION_SPECIFICATION.md",
+                         "`GeometryCollection`: extract only linear components",
+                         "`Other`: drop")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("GeometryCollection" in f for f in failures))
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,7 @@ erDiagram
     pilot_areas ||--o{ crossings : owns_directly
     roads ||--o{ road_segments : splits_into
     road_segments ||--o{ pedestrian_segments : has
-    road_segments ||--o{ crossings : has
+    road_segments |o--o{ crossings : snaps_to
     road_segments ||--o{ infrastructure_observations : records
     data_sources ||--o{ infrastructure_observations : provides
     data_sources ||--o{ collection_runs : executes
@@ -50,10 +50,10 @@ Exact column types, nullability, defaults, PKs, FKs, `ON DELETE` rules, unique/c
 
 ### Geographic Baseline (Independent of User Reports)
 6. **`pilot_areas`** — `boundary geometry(MultiPolygon, 4326)` with `GIST` index.
-7. **`roads`** — Area-clipped OSM road geometry with composite **`UNIQUE (pilot_area_id, osm_way_id)`** (chosen over global unique so arterial ways like OMR crossing multiple pilot areas are never silently reassigned to another area), `is_active` (`boolean`, default `true`), `pilot_area_id` -> `pilot_areas.id` (`ON DELETE RESTRICT`), `geometry geometry(LineString, 4326)` with `GIST` index.
-8. **`road_segments`** — Latest reconciled segment state with area-scoped deterministic `source_segment_key` (`osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}`, `UNIQUE`) and `is_active` flag. `footpath_status` and `accessibility_status` CHECK IN `('present','absent','unknown','not_mapped','conflicting')` (never `'outdated'`). `wheelchair_access` DEFAULT `'not_mapped'` CHECK IN `('yes','limited','no','unknown','not_mapped')` preserves OSM `wheelchair=limited` honestly (`accessibility_status = 'unknown'`; never `conflicting`). `geometry geometry(LineString, 4326)` with `GIST` index.
+7. **`roads`** — Area-clipped OSM road geometry stored as **`geometry(MultiLineString, 4326)`** with `GIST` index so clipped ways producing multiple disconnected line components are preserved without loss. **`osm_way_id` is `NOT NULL`** with composite **`UNIQUE (pilot_area_id, osm_way_id)`** (chosen over global unique so arterial ways like OMR crossing multiple pilot areas are never silently reassigned to another area), `is_active` (`boolean`, default `true`), `pilot_area_id` -> `pilot_areas.id` (`ON DELETE RESTRICT`).
+8. **`road_segments`** — Latest reconciled individual `LineString` segment (`geometry(LineString, 4326)` with `GIST` index) extracted from parent `roads.geometry`, with area-scoped deterministic `source_segment_key` (`osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}`, `UNIQUE`) and `is_active` flag. `footpath_status` and `accessibility_status` CHECK IN `('present','absent','unknown','not_mapped','conflicting')` (never `'outdated'`). `wheelchair_access` DEFAULT `'not_mapped'` CHECK IN `('yes','limited','no','unknown','not_mapped')` preserves OSM `wheelchair=limited` honestly (`accessibility_status = 'unknown'`; never `conflicting`).
 9. **`pedestrian_segments`** — Deterministic `source_ped_key` (`{source_segment_key}:ped:{side}`, `UNIQUE`), `is_active`, `side` IN `('left','right','both','unknown')`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`, `geometry geometry(LineString, 4326)` with `GIST` index.
-10. **`crossings`** — Direct **`pilot_area_id`** (`uuid NOT NULL`, FK -> `pilot_areas.id`, `ON DELETE RESTRICT`) so area ownership and deactivation scope remain unambiguous even when `road_segment_id IS NULL`. Composite **`UNIQUE (pilot_area_id, osm_node_id)`**, `is_active` (`boolean`, default `true`), `road_segment_id` -> `road_segments.id` (`ON DELETE SET NULL`), `crossing_type`, `tactile_paving`, `kerb`, `geometry geometry(Point, 4326)` with `GIST` index.
+10. **`crossings`** — Direct **`pilot_area_id`** (`uuid NOT NULL`, FK -> `pilot_areas.id`, `ON DELETE RESTRICT`) so area ownership and deactivation scope remain unambiguous even when `road_segment_id IS NULL`. **`osm_node_id` is `NOT NULL`** with composite **`UNIQUE (pilot_area_id, osm_node_id)`**, `is_active` (`boolean`, default `true`), optional `road_segment_id` -> `road_segments.id` (`ON DELETE SET NULL`), `crossing_type`, `tactile_paving`, `kerb`, `geometry geometry(Point, 4326)` with `GIST` index.
 11. **`infrastructure_observations`** — **Immutable historical observations** storing `source_id`, `attribute`, `value`, optional `raw_tags` (`jsonb`), `source_modified_at` (OSM element modification timestamp — NOT proof of physical field inspection), nullable `observed_at` (actual field observation timestamp when independently available), and `retrieved_at` (StreetLens fetch timestamp).
 
 ### Community Reporting & Moderation

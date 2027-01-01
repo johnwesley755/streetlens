@@ -42,7 +42,7 @@ Maintain the canonical 19-table relational + PostGIS schema with strict integrit
 ## Failure & Edge Cases
 - Never store `'outdated'` in `footpath_status` or `accessibility_status` (freshness is computed from `observed_at`).
 - Missing OSM tags must default to `'unknown'` or `'not_mapped'`, never `'absent'`. Preserve `wheelchair=limited` in `wheelchair_access` (never `'conflicting'`).
-- Use area-clipped `UNIQUE (pilot_area_id, osm_way_id)` on `roads`, direct `pilot_area_id` + `UNIQUE (pilot_area_id, osm_node_id)` on `crossings`, `is_active` across all 4 OSM baseline tables (`roads`, `road_segments`, `pedestrian_segments`, `crossings`), and area-scoped `source_segment_key`/`source_ped_key` so repeated imports never reassign ownership, duplicate child segments, or break `user_reports` FKs. Public queries filter `is_active = true`.
+- Use `geometry(MultiLineString, 4326)` for area-clipped `roads.geometry`, `geometry(LineString, 4326)` for `road_segments.geometry`, `NOT NULL` `osm_way_id` / `osm_node_id` with composite `UNIQUE (pilot_area_id, osm_way_id)` on `roads` and `UNIQUE (pilot_area_id, osm_node_id)` + mandatory `pilot_area_id` on `crossings`, `is_active` across all 4 OSM baseline tables (`roads`, `road_segments`, `pedestrian_segments`, `crossings`), and area-scoped `source_segment_key`/`source_ped_key`. Public queries filter `is_active = true`.
 - Separate `source_modified_at`, `retrieved_at`, and nullable `observed_at` in `infrastructure_observations`.
 - `user_reports.status` must include `'draft'` and `'withdrawn'`.
 
