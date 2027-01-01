@@ -28,8 +28,8 @@ StreetLens is a mobile-first street intelligence and pedestrian exploration plat
 - **AUTH-001:** Google Sign-In via Firebase Auth SDK -> `POST /api/v1/auth/firebase-exchange` -> Spring Boot Access JWT + Refresh Token.
 - **AUTH-002:** Email OTP registration (6-digit, 10m TTL, max 5 attempts, 60s resend cooldown, hashed storage) -> `POST /api/v1/auth/otp/verify` -> Spring Boot Access JWT + Refresh Token.
 - **AUTH-003:** Central Dio `AuthInterceptor` attaches `Authorization: Bearer <ACCESS_TOKEN>` and handles `401` single-flight refresh.
-- **RPT-001:** Multi-step issue reporting (location pin, 7 categories, 10–500 char description, 50m/24h duplicate warning, 0–3 optional Cloudinary photos <= 5MB).
-- **RPT-002:** Users can view `My Reports` and edit/withdraw only `pending` reports they own.
+- **RPT-001 / RPT-08:** Draft-first issue reporting (`draft` -> optional 0–3 Cloudinary photos -> `POST /api/v1/reports/{id}/submit` -> `pending`).
+- **RPT-002:** Users can edit/delete `draft` reports, and explicitly withdraw `pending` reports (`withdrawn`); `pending` reports cannot be edited.
 - **MOD-001:** Moderators can approve, reject (with reason), flag, resolve, or expire reports via Web Admin.
 - **OFF-001:** Offline banner, cached pilot areas & recent street details, explicit stale-data indicator, no silent report queuing.
 

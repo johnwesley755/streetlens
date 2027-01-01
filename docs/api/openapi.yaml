@@ -606,8 +606,8 @@ paths:
     patch:
       operationId: reportUpdate
       tags: [Reports]
-      summary: Update pending report
-      description: Updates own pending report.
+      summary: Update draft report
+      description: Updates own draft report (pending reports cannot be edited).
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -619,8 +619,8 @@ paths:
     delete:
       operationId: reportDelete
       tags: [Reports]
-      summary: Withdraw pending report
-      description: Withdraws own pending report.
+      summary: Delete draft report
+      description: Deletes own draft report (use /withdraw for pending reports).
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -628,6 +628,20 @@ paths:
         '204': { description: Withdrawn }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /reports/{id}/withdraw:
+    post:
+      operationId: reportWithdraw
+      tags: [Reports]
+      summary: Withdraw pending report
+      description: Explicitly transitions own pending report to withdrawn and records status history.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Withdrawn, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Report is not in pending status, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /reports/{id}/media/sign:
     post:
       operationId: reportMediaSign

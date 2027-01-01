@@ -60,8 +60,8 @@ Every MVP screen is specified below with route, roles, layout, APIs, states, and
 
 ## S-09: My Reports & Report Detail (`/reports`, `/reports/:id`)
 - **Roles:** User (Owner only)
-- **APIs:** `GET /api/v1/reports/mine`, `GET /api/v1/reports/:id`, `PATCH /api/v1/reports/:id`, `DELETE /api/v1/reports/:id`.
-- **Behaviour:** Shows status timeline; allows edit/withdraw only when `status == 'pending'`.
+- **APIs:** `GET /api/v1/reports/mine`, `GET /api/v1/reports/:id`, `PATCH /api/v1/reports/:id` (`draft` only), `DELETE /api/v1/reports/:id` (`draft` only), `POST /api/v1/reports/:id/withdraw` (`pending` -> `withdrawn`).
+- **Behaviour:** Shows status timeline; allows edit/delete only when `status == 'draft'`, and explicit withdrawal when `status == 'pending'`.
 
 ## S-10: Profile & Account Settings (`/profile`, `/profile/edit`, `/profile/delete`)
 - **Roles:** User

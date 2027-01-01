@@ -40,8 +40,9 @@
 - `RPT-01` `POST /api/v1/reports` | Body: `ReportCreateRequest` -> `201` `ReportResponse` (`status: draft`)
 - `RPT-02` `GET /api/v1/reports/mine` (`?page=0&size=20`) -> `200` `PaginatedReportsResponse`
 - `RPT-03` `GET /api/v1/reports/{id}` -> `200`, `403`, `404`
-- `RPT-04` `PATCH /api/v1/reports/{id}` (only `draft` or `pending`) -> `200`, `403`, `409`
-- `RPT-05` `DELETE /api/v1/reports/{id}` (only `draft` or `pending`) -> `204`, `403`, `409`
+- `RPT-04` `PATCH /api/v1/reports/{id}` (only `draft`; `pending` cannot be edited) -> `200`, `403`, `409`
+- `RPT-05` `DELETE /api/v1/reports/{id}` (only `draft`) -> `204`, `403`, `409`
+- `RPT-09` `POST /api/v1/reports/{id}/withdraw` (only `pending` -> `withdrawn`) -> `200` `ReportResponse`, `403`, `409`
 - `RPT-06` `POST /api/v1/reports/{id}/media/sign` -> `200` `ReportMediaSignResponse` (`draft` only), `403`
 - `RPT-07` `POST /api/v1/reports/{id}/media` | Body: `ReportMediaConfirmRequest` -> `201` `ReportResponse` (backend independently verifies asset with Cloudinary), `400`, `403`
 - `RPT-08` `POST /api/v1/reports/{id}/submit` -> `200` `ReportResponse` (`draft` -> `pending`), `403`, `409`

@@ -83,9 +83,10 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
     geo08_params = [p.get("name") for p in geo08.get("parameters", [])]
     check("GEO-08 /areas/{slug}/streets has sort parameter", "sort" in geo08_params, str(geo08_params))
     check("Report draft-to-pending /reports/{id}/submit present", "/reports/{id}/submit" in paths)
+    check("Report explicit withdrawal /reports/{id}/withdraw present", "/reports/{id}/withdraw" in paths)
 
     db_txt = (root / "docs" / "architecture" / "DATABASE_DESIGN.md").read_text(encoding="utf-8")
-    check("DATABASE_DESIGN includes draft report status", "'draft'" in db_txt)
+    check("DATABASE_DESIGN includes draft and withdrawn report statuses", "'draft'" in db_txt and "'withdrawn'" in db_txt)
 
     dq_txt = (root / "docs" / "data" / "DATA_QUALITY_RULES.md").read_text(encoding="utf-8")
     check("DATA_QUALITY_RULES separates evidence and freshness", "Freshness State" in dq_txt and "outdated" not in dq_txt.lower())
