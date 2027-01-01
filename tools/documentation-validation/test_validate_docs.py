@@ -328,34 +328,35 @@ class TestDocumentationValidator(unittest.TestCase):
             self.assertTrue(any("pilot_area_polygon" in f for f in failures))
 
     def test_deterministic_polygon_vs_perimeter_clipping_example(self):
-        import shapely
+        # Use geometry instance .intersection() for Shapely 1.8+/2.x compatibility
+        # (top-level shapely.intersection() requires Shapely 2.x).
         from shapely.geometry import LineString, MultiLineString, MultiPoint, Point, Polygon
 
         pilot_area_polygon = Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
         road_geom = LineString([(0.0, 0.5), (2.0, 0.5)])
 
         # 1. Full polygon preserves interior LineString segment
-        clipped = shapely.intersection(road_geom, pilot_area_polygon)
+        clipped = road_geom.intersection(pilot_area_polygon)
         self.assertIsInstance(clipped, LineString)
         self.assertEqual(list(clipped.coords), [(0.0, 0.5), (1.0, 0.5)])
 
         # 2. Polygon.boundary yields only 0D boundary intersection points
-        perimeter_hit = shapely.intersection(road_geom, pilot_area_polygon.boundary)
+        perimeter_hit = road_geom.intersection(pilot_area_polygon.boundary)
         self.assertIsInstance(perimeter_hit, MultiPoint)
         self.assertEqual(sorted((p.x, p.y) for p in perimeter_hit.geoms), [(0.0, 0.5), (1.0, 0.5)])
 
         # 3. Re-entering road yields MultiLineString with all disconnected components preserved
         reentering_road = LineString([(0.2, 0.8), (0.2, 0.2), (1.5, 0.2), (1.5, 0.8), (0.8, 0.8), (0.8, 0.5)])
         u_notch = Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 0.6), (0.6, 0.6), (0.6, 1.0), (0.0, 1.0)])
-        multi_clipped = shapely.intersection(reentering_road, u_notch)
+        multi_clipped = reentering_road.intersection(u_notch)
         self.assertIsInstance(multi_clipped, MultiLineString)
         self.assertEqual(len(multi_clipped.geoms), 2)
 
         # 4. Empty intersection and 0D corner touch
         outside_road = LineString([(5.0, 5.0), (6.0, 6.0)])
-        self.assertTrue(shapely.intersection(outside_road, pilot_area_polygon).is_empty)
+        self.assertTrue(outside_road.intersection(pilot_area_polygon).is_empty)
         corner_touch = LineString([(1.0, 1.0), (2.0, 2.0)])
-        self.assertIsInstance(shapely.intersection(corner_touch, pilot_area_polygon), Point)
+        self.assertIsInstance(corner_touch.intersection(pilot_area_polygon), Point)
 
 if __name__ == "__main__":
     unittest.main()

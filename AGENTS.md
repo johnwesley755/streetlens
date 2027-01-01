@@ -89,5 +89,5 @@ When two documents conflict, resolve the conflict against these authoritative so
 ---
 
 ## 8. Validation & Completion Rules
-- **Documentation validation (current phase):** Run `python tools\documentation-validation\validate_docs.py` and `python -m unittest discover -s tools\documentation-validation -v`.
+- **Documentation validation (current phase):** Requires Python 3.9+ (repo baseline 3.11+) with `PyYAML` and `shapely` (`tools/documentation-validation/requirements.txt`; geometry test uses instance `.intersection()` for Shapely 1.8+/2.x compatibility). Run `python tools/documentation-validation/validate_docs.py` and `python -m unittest discover -s tools/documentation-validation -v`.
 - **Future application milestones (only after Phase 3 approval):** Never mark a milestone complete without running automated tests (`.\mvnw.cmd test`, `flutter test`, `npm test` for `apps/admin`, `pytest -v` for `data-pipeline`) and reporting actual observed results.

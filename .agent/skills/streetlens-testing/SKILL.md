@@ -22,7 +22,7 @@ Prevent regressions and unverified "trust me" claims by enforcing real automated
 - `docs/product/ACCEPTANCE_CRITERIA.md`
 
 ## Technology & Architecture Rules
-- **Documentation validation (active now):** Python `validate_docs.py` + `unittest` mutation suite (zero application dependencies).
+- **Documentation validation (active now):** Python `validate_docs.py` + `unittest` mutation suite (zero application dependencies; requires only `PyYAML` and `shapely` per `tools/documentation-validation/requirements.txt`, Python 3.9+ / repo baseline 3.11+). The geometry test uses instance `.intersection()` methods rather than Shapely 2.x-only `shapely.intersection()` for Shapely 1.8+/2.x compatibility.
 - **Future app test suites (post-approval only):**
   - Backend: JUnit 5, Spring Boot Test, MockMvc, Testcontainers/Neon test DB.
   - Mobile: `flutter test` (unit, widget, Riverpod, GoRouter, Dio interceptor).

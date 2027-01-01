@@ -1,0 +1,7 @@
+# Documentation validation suite prerequisites ONLY (NOT application/data-pipeline dependencies).
+# Python 3.9+ syntax is used in validate_docs.py (repo baseline is Python 3.11+).
+# Verified environment: Python 3.13.5, PyYAML 6.0.2, shapely 2.1.2.
+# test_validate_docs.py uses geometry instance .intersection() methods (compatible with Shapely 1.8+ and 2.x;
+# only Shapely 2.1.2 has been executed in this repository environment).
+PyYAML
+shapely
