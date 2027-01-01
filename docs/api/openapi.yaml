@@ -193,7 +193,7 @@ components:
         pilotAreaId: { type: string, format: uuid }
         category: { type: string }
         description: { type: string }
-        status: { type: string, enum: [pending, approved, rejected, flagged, resolved, expired] }
+        status: { type: string, enum: [draft, pending, approved, rejected, flagged, resolved, expired] }
         createdAt: { type: string, format: date-time }
     ReportMediaSignResponse:
       type: object
@@ -538,15 +538,29 @@ paths:
     post:
       operationId: reportCreate
       tags: [Reports]
-      summary: Create pedestrian issue report
-      description: Creates a pending issue report and checks 50m/24h duplicates.
+      summary: Create draft pedestrian issue report
+      description: Creates a draft issue report (not yet visible to moderation) and checks 50m/24h duplicates.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReportCreateRequest' } } } }
       responses:
-        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
+        '201': { description: Draft created, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /reports/{id}/submit:
+    post:
+      operationId: reportSubmit
+      tags: [Reports]
+      summary: Submit draft report for moderation
+      description: Atomically transitions a draft report (0 to 3 photos) to pending status.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Submitted for moderation, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Report is not in draft status, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /reports/mine:
     get:
       operationId: reportListMine

@@ -29,7 +29,7 @@
 ## 4. Geography (Public)
 - `GEO-01` `GET /api/v1/areas` -> `200`
 - `GEO-02` `GET /api/v1/areas/{slug}` -> `200`, `404`
-- `GEO-08` `GET /api/v1/areas/{slug}/streets` (`?page=0&size=20&sort=name,asc`) -> `200` `PaginatedResponse` (Guest area browsing without GPS)
+- `GEO-08` `GET /api/v1/areas/{slug}/streets` (`?page=0&size=20&sort=name,asc`) -> `200` `PaginatedStreetsResponse` (Guest area browsing without GPS)
 - `GEO-03` `GET /api/v1/streets/search` (`?q=&areaSlug=&page=0&size=20`) -> `200`
 - `GEO-04` `GET /api/v1/streets/nearby` (`?lat=&lon=&radiusM=500`) -> `200`
 - `GEO-05` `GET /api/v1/streets/{id}` -> `200`, `404`
@@ -37,13 +37,14 @@
 - `GEO-07` `GET /api/v1/map/geojson` (`?bbox=minLon,minLat,maxLon,maxLat&layers=footpaths,crossings,obstructions`) -> `200` GeoJSON FeatureCollection
 
 ## 5. Reports (Authenticated: `user`, Ownership enforced)
-- `RPT-01` `POST /api/v1/reports` | Body: `{ "pilotAreaId": "uuid", "roadSegmentId": "uuid?", "category": "enum", "description": "10..500 chars", "lat": "number", "lon": "number" }` -> `201`
-- `RPT-02` `GET /api/v1/reports/mine` (`?page=0&size=20`) -> `200`
+- `RPT-01` `POST /api/v1/reports` | Body: `ReportCreateRequest` -> `201` `ReportResponse` (`status: draft`)
+- `RPT-02` `GET /api/v1/reports/mine` (`?page=0&size=20`) -> `200` `PaginatedReportsResponse`
 - `RPT-03` `GET /api/v1/reports/{id}` -> `200`, `403`, `404`
-- `RPT-04` `PATCH /api/v1/reports/{id}` (only `pending`) -> `200`, `403`, `409`
-- `RPT-05` `DELETE /api/v1/reports/{id}` (only `pending`) -> `204`, `403`, `409`
-- `RPT-06` `POST /api/v1/reports/{id}/media/sign` -> `200` Cloudinary signed params, `403`
-- `RPT-07` `POST /api/v1/reports/{id}/media` | Body: `{ "cloudinaryPublicId": "string", "secureUrl": "string", "mimeType": "string", "sizeBytes": "int" }` -> `201`, `400`, `403`
+- `RPT-04` `PATCH /api/v1/reports/{id}` (only `draft` or `pending`) -> `200`, `403`, `409`
+- `RPT-05` `DELETE /api/v1/reports/{id}` (only `draft` or `pending`) -> `204`, `403`, `409`
+- `RPT-06` `POST /api/v1/reports/{id}/media/sign` -> `200` `ReportMediaSignResponse` (`draft` only), `403`
+- `RPT-07` `POST /api/v1/reports/{id}/media` | Body: `ReportMediaConfirmRequest` -> `201` `ReportResponse`, `400`, `403`
+- `RPT-08` `POST /api/v1/reports/{id}/submit` -> `200` `ReportResponse` (`draft` -> `pending`), `403`, `409`
 
 ## 6. Moderation & Administration
 See [ADMIN_API_SPECIFICATION.md](ADMIN_API_SPECIFICATION.md) (`MOD-01`..`MOD-07`, `ADM-01`..`ADM-04`).

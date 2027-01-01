@@ -41,5 +41,13 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(tmp_root)
             self.assertTrue(any("ES256" in f for f in failures))
 
+    def test_detects_missing_report_submit_lifecycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = self._copy_repo(tmp)
+            p = tmp_root / "docs" / "api" / "openapi.yaml"
+            p.write_text(p.read_text(encoding="utf-8").replace("/reports/{id}/submit", "/reports/{id}/removed"), encoding="utf-8")
+            _, failures = run_validation(tmp_root)
+            self.assertTrue(any("/reports/{id}/submit" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,5 +16,5 @@
 - **`road_segments`**: `geometry` `geometry(LineString, 4326)` with `GIST` index, `footpath_status`, `accessibility_status`, `last_updated_at`.
 - **`pedestrian_segments`**: `geometry` `geometry(LineString, 4326)` with `GIST` index, `side`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`.
 - **`crossings`**: `geometry` `geometry(Point, 4326)` with `GIST` index, `osm_node_id` UNIQUE.
-- **`user_reports`**: `location` `geometry(Point, 4326)` with `GIST` index, `status` CHECK IN `('pending','approved','rejected','flagged','resolved','expired')`.
+- **`user_reports`**: `location` `geometry(Point, 4326)` with `GIST` index, `status` CHECK IN `('draft','pending','approved','rejected','flagged','resolved','expired')`.
 - **Distance & BBox Queries:** Use `::geography` cast for meter-based `ST_DWithin` (e.g., 50m duplicate check) and `ST_Intersects(geometry, ST_MakeEnvelope(minLon, minLat, maxLon, maxLat, 4326))` for map viewport.
