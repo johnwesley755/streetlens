@@ -16,11 +16,18 @@ REQUIRED_SCHEMAS = [
     "DataQualityMetricsResponse", "AuditLogResponse", "PaginatedResponse",
 ]
 
-def main():
+REQUIRED_SKILLS = [
+    "streetlens-core", "streetlens-springboot-backend", "streetlens-flutter-mobile",
+    "streetlens-firebase-auth", "streetlens-jwt-security", "streetlens-neon-postgres",
+    "streetlens-cloudinary", "streetlens-api-contract", "streetlens-geospatial-data",
+    "streetlens-security-privacy", "streetlens-testing", "streetlens-admin-web",
+]
+
+def run_validation() -> tuple[int, list[str]]:
     failures = []
     checks = 0
 
-    def check(name, cond, detail=""):
+    def check(name: str, cond: bool, detail: str = ""):
         nonlocal checks
         checks += 1
         if cond:
@@ -52,14 +59,22 @@ def main():
 
     check("Unique operationIds", len(dup_ops) == 0, str(dup_ops))
     check("All operations have responses", len(missing_resp) == 0, str(missing_resp))
+    check("Guest area-browsing endpoint /areas/{slug}/streets present", "/areas/{slug}/streets" in paths)
 
-    skills = list((ROOT / ".agent" / "skills").glob("*/SKILL.md"))
+    skills = [p.parent.name for p in (ROOT / ".agent" / "skills").glob("*/SKILL.md")]
     legacy_skills = list((ROOT / "docs" / "agent-skills").glob("*/SKILL.md"))
-    check("Authoritative .agent/skills count == 11", len(skills) == 11, f"Found {len(skills)}")
+    check("All 12 required authoritative skills present", all(s in skills for s in REQUIRED_SKILLS),
+          f"Missing: {[s for s in REQUIRED_SKILLS if s not in skills]}")
     check("No legacy duplicate skills in docs/agent-skills", len(legacy_skills) == 0, f"Found {len(legacy_skills)}")
 
     agents_txt = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     check("AGENTS.md Phase 2.3 status", "Phase 2.3 complete — awaiting product-owner approval." in agents_txt)
+
+    cmd_txt = (ROOT / "docs" / "implementation" / "COMMAND_REFERENCE.md").read_text(encoding="utf-8")
+    check("COMMAND_REFERENCE uses Maven for backend", "mvnw.cmd" in cmd_txt)
+
+    env_txt = (ROOT / "docs" / "implementation" / "ENVIRONMENT_SETUP.md").read_text(encoding="utf-8")
+    check("ENVIRONMENT_SETUP does not instruct Supabase", "Supabase" not in env_txt)
 
     obsolete = []
     for p in list((ROOT / ".agent" / "skills").glob("*/SKILL.md")) + [ROOT / "AGENTS.md"]:
@@ -69,8 +84,9 @@ def main():
     check("No obsolete Fastify/Supabase in active skills or AGENTS.md", len(obsolete) == 0, str(obsolete))
 
     print(f"\nTotal checks: {checks} | Failures: {len(failures)}")
-    if failures:
-        sys.exit(1)
+    return checks, failures
 
 if __name__ == "__main__":
-    main()
+    _, failures = run_validation()
+    if failures:
+        sys.exit(1)

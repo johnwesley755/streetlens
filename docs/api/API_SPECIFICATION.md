@@ -29,6 +29,7 @@
 ## 4. Geography (Public)
 - `GEO-01` `GET /api/v1/areas` -> `200`
 - `GEO-02` `GET /api/v1/areas/{slug}` -> `200`, `404`
+- `GEO-08` `GET /api/v1/areas/{slug}/streets` (`?page=0&size=20&sort=name,asc`) -> `200` `PaginatedResponse` (Guest area browsing without GPS)
 - `GEO-03` `GET /api/v1/streets/search` (`?q=&areaSlug=&page=0&size=20`) -> `200`
 - `GEO-04` `GET /api/v1/streets/nearby` (`?lat=&lon=&radiusM=500`) -> `200`
 - `GEO-05` `GET /api/v1/streets/{id}` -> `200`, `404`

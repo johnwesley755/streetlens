@@ -15,3 +15,4 @@ Load the appropriate skill(s) from `.agent/skills/<name>/SKILL.md` before starti
 | Python OSM/Overpass pipeline | `streetlens-geospatial-data` | `streetlens-neon-postgres` |
 | Secrets, privacy, logging, deletion | `streetlens-security-privacy` | — |
 | Unit, integration, security, E2E tests | `streetlens-testing` | All domain skills |
+| Web Admin (React + Vite + TypeScript) | `streetlens-admin-web` | `streetlens-api-contract`, `streetlens-jwt-security` |

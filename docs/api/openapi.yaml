@@ -242,6 +242,19 @@ paths:
       operationId: geoGetArea
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: Area detail }, '404': { description: Not found } }
+  /areas/{slug}/streets:
+    get:
+      operationId: geoListAreaStreets
+      summary: List streets in a pilot area (no GPS required)
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Paginated streets in pilot area
+          content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedResponse' } } }
+        '404': { description: Pilot area not found }
   /streets/search:
     get:
       operationId: geoSearchStreets

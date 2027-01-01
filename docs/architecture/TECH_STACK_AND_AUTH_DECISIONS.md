@@ -33,6 +33,7 @@
 
 ---
 
-## 3. OTP Registration Strategy
-- **Recommended Channel:** **Email OTP** via backend-controlled SMTP/transactional email provider (avoids SMS per-message costs in India and DLT registration delays). *Product Owner confirmation requested if Phone SMS OTP is preferred.*
-- **Security Rules:** 6-digit `SecureRandom`, stored as SHA-256/BCrypt hash, 10-minute TTL, max 5 attempts, 60-second resend cooldown, single-use.
+## 3. OTP Registration & Login Strategy
+- **Selected Channel:** **Backend-Controlled Email OTP** via transactional SMTP provider (avoids SMS per-message costs and DLT registration delays in India).
+- **Security Rules:** 6-digit `SecureRandom`, stored as keyed **HMAC-SHA-256** (`OTP_HMAC_SECRET`) with constant-time verification, 10-minute TTL, max 5 attempts, 60-second resend cooldown, single-use.
+- **JWT Signing Algorithm:** **RS256** (RSA 2048-bit) with `iss=streetlens-api`, `aud=streetlens-mobile`, `sub=user_profiles.id`, `jti`, 15-minute TTL. PostgreSQL `user_roles` is the sole authorization authority.
