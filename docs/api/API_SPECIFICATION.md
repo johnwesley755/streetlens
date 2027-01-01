@@ -43,7 +43,7 @@
 - `RPT-04` `PATCH /api/v1/reports/{id}` (only `draft` or `pending`) -> `200`, `403`, `409`
 - `RPT-05` `DELETE /api/v1/reports/{id}` (only `draft` or `pending`) -> `204`, `403`, `409`
 - `RPT-06` `POST /api/v1/reports/{id}/media/sign` -> `200` `ReportMediaSignResponse` (`draft` only), `403`
-- `RPT-07` `POST /api/v1/reports/{id}/media` | Body: `ReportMediaConfirmRequest` -> `201` `ReportResponse`, `400`, `403`
+- `RPT-07` `POST /api/v1/reports/{id}/media` | Body: `ReportMediaConfirmRequest` -> `201` `ReportResponse` (backend independently verifies asset with Cloudinary), `400`, `403`
 - `RPT-08` `POST /api/v1/reports/{id}/submit` -> `200` `ReportResponse` (`draft` -> `pending`), `403`, `409`
 
 ## 6. Moderation & Administration

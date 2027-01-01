@@ -68,7 +68,12 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
     check("Typed pagination schemas present", all(s in schemas for s in TYPED_PAGINATION))
     check("Typed GeoJSON schemas present", all(s in schemas for s in ["GeoJsonPosition", "GeoJsonPoint", "GeoJsonLineString", "GeoJsonPolygon", "GeoJsonFeature", "GeoJsonFeatureCollection"]))
     check("StreetDetailResponse schema present", "StreetDetailResponse" in schemas)
+    sd_props = schemas.get("StreetDetailResponse", {}).get("properties", {})
+    check("StreetDetailResponse has S-07 fields", all(f in sd_props for f in ["pilotAreaName", "footpathStatus", "accessibilityStatus", "tactilePaving", "freshnessState"]))
+    check("UserRolesResponse schema present", "UserRolesResponse" in schemas)
     check("ModerationReportResponse has mediaUrls", "mediaUrls" in str(schemas.get("ModerationReportResponse", {})))
+    cld_txt = (root / ".agent" / "skills" / "streetlens-cloudinary" / "SKILL.md").read_text(encoding="utf-8")
+    check("Cloudinary skill requires independent verification", "independently verifies" in cld_txt)
 
     geo08 = paths.get("/areas/{slug}/streets", {}).get("get", {})
     geo08_params = [p.get("name") for p in geo08.get("parameters", [])]

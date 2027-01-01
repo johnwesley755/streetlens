@@ -49,5 +49,21 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(tmp_root)
             self.assertTrue(any("/reports/{id}/submit" in f for f in failures))
 
+    def test_detects_missing_user_roles_response(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = self._copy_repo(tmp)
+            p = tmp_root / "docs" / "api" / "openapi.yaml"
+            p.write_text(p.read_text(encoding="utf-8").replace("UserRolesResponse:", "RemovedRolesResponse:"), encoding="utf-8")
+            _, failures = run_validation(tmp_root)
+            self.assertTrue(any("UserRolesResponse" in f for f in failures))
+
+    def test_detects_missing_cloudinary_verification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = self._copy_repo(tmp)
+            p = tmp_root / ".agent" / "skills" / "streetlens-cloudinary" / "SKILL.md"
+            p.write_text(p.read_text(encoding="utf-8").replace("independently verifies", "trusts client"), encoding="utf-8")
+            _, failures = run_validation(tmp_root)
+            self.assertTrue(any("Cloudinary" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()

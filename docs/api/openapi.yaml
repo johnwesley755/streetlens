@@ -219,16 +219,21 @@ components:
         comment: { type: string, maxLength: 300 }
     StreetDetailResponse:
       type: object
-      required: [id, pilotAreaId, highwayType, segments, crossings, sourceName, observedAt, approvedReports]
+      required: [id, pilotAreaId, pilotAreaName, highwayType, footpathStatus, accessibilityStatus, tactilePaving, segments, crossings, sourceName, observedAt, freshnessState, approvedReports]
       properties:
         id: { type: string, format: uuid }
         pilotAreaId: { type: string, format: uuid }
+        pilotAreaName: { type: string }
         name: { type: string, nullable: true }
         highwayType: { type: string }
+        footpathStatus: { type: string, enum: [present, absent, unknown, not_mapped, conflicting] }
+        accessibilityStatus: { type: string }
+        tactilePaving: { type: string }
         segments: { type: array, items: { $ref: '#/components/schemas/RoadSegmentResponse' } }
         crossings: { type: array, items: { $ref: '#/components/schemas/CrossingResponse' } }
         sourceName: { type: string, example: OpenStreetMap }
         observedAt: { type: string, format: date-time }
+        freshnessState: { type: string, enum: [current, aging, stale, unknown] }
         approvedReports: { type: array, items: { $ref: '#/components/schemas/ReportResponse' } }
     ModerationReportResponse:
       allOf:
@@ -263,6 +268,12 @@ components:
         actorId: { type: string, format: uuid }
         action: { type: string }
         createdAt: { type: string, format: date-time }
+    UserRolesResponse:
+      type: object
+      required: [userId, roles]
+      properties:
+        userId: { type: string, format: uuid }
+        roles: { type: array, items: { type: string, enum: [user, moderator, admin] } }
     UserRoleUpdateRequest:
       type: object
       required: [roles]
@@ -780,6 +791,6 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UserRoleUpdateRequest' } } } }
       responses:
-        '200': { description: Roles updated, content: { application/json: { schema: { $ref: '#/components/schemas/UserProfileResponse' } } } }
+        '200': { description: Roles updated, content: { application/json: { schema: { $ref: '#/components/schemas/UserRolesResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
