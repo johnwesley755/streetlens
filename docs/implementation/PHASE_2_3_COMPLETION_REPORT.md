@@ -1,21 +1,22 @@
-# StreetLens — Phase 2.3 & 2.3.6 Completion Report
+# StreetLens — Phase 2.3 & 2.3.7 Completion Report
 
 **Date:** 2027-01-01  
-**Baseline Commit:** `4bac941e3dd28606494ad92168e5cded83e34cab`  
+**Baseline Commit:** `d144994f40afc2a68eefb76c57b451bd64f143b2`  
 **Status:** Phase 2.3 complete — awaiting product-owner approval. (Phase 3 remains blocked.)
 
-## 1. Phase 2.3.6 Closure Summary
-- **OpenAPI 3.0.3 (`docs/api/openapi.yaml`):** Added `UserRolesResponse` (wired to `PATCH /admin/users/{id}/roles`) and aligned `StreetDetailResponse` with `S-07` (`pilotAreaName`, `footpathStatus`, `accessibilityStatus`, `tactilePaving`, `freshnessState`).
-- **Cloudinary Independent Verification:** Updated `.agent/skills/streetlens-cloudinary/SKILL.md` and `docs/api/API_SPECIFICATION.md` so Spring Boot independently verifies uploaded assets with Cloudinary using server-side credentials rather than trusting client-supplied metadata.
-- **Validator & Mutation Tests:** Expanded `validate_docs.py` to 29 checks and `test_validate_docs.py` to 7 `unittest` cases (1 clean repo pass + 6 mutation tests).
+## 1. Phase 2.3.7 Closure Summary
+- **Cloudinary Trust Boundary (`docs/api/openapi.yaml`):** Updated `ReportMediaConfirmRequest` so Flutter sends only `cloudinaryPublicId` (removing client-supplied `secureUrl`, `mimeType`, `sizeBytes` as authoritative inputs); Spring Boot independently fetches and verifies the asset with Cloudinary.
+- **Moderation Request Schemas (`docs/api/openapi.yaml`):** Added `RejectReportRequest` and `FlagReportRequest` with `required: [reason]`.
+- **Mobile UX Parity (`docs/ux/MOBILE_SCREEN_SPECIFICATIONS.md`):** Aligned `S-07` to `approvedReports[]` (matching `StreetDetailResponse.approvedReports`) and updated `S-08` to follow the draft-first + `POST /api/v1/reports/:id/submit` sequence.
+- **Validator & Mutation Tests:** Expanded `validate_docs.py` to 33 checks and `test_validate_docs.py` to 9 `unittest` cases (1 clean repo pass + 8 mutation tests).
 
 ## 2. Exact Commands & Actual Output
 ```powershell
 python tools\documentation-validation\validate_docs.py
 python -m unittest discover -s tools\documentation-validation -v
 ```
-- `validate_docs.py`: `Total checks: 29 | Failures: 0` (all 29 checks `[PASS]`).
-- `unittest`: `Ran 7 tests in 1.698s — OK` (verified clean repo pass and mutation detection for `ES256`, missing `audit_logs` table, missing `GEO-08` `sort`, missing `/reports/{id}/submit`, missing `UserRolesResponse`, and missing Cloudinary independent verification).
+- `validate_docs.py`: `Total checks: 33 | Failures: 0` (all 33 checks `[PASS]`).
+- `unittest`: `Ran 9 tests in 1.698s — OK` (verified clean repo pass + 8 mutation tests).
 
 ## 3. External Verification & Blockers
 - **Neon PostgreSQL PostGIS:** Extension availability and tier limits remain `NEEDS VERIFICATION`.

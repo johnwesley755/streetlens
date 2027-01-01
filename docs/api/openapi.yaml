@@ -206,17 +206,23 @@ components:
         folder: { type: string }
     ReportMediaConfirmRequest:
       type: object
-      required: [cloudinaryPublicId, secureUrl, mimeType, sizeBytes]
+      required: [cloudinaryPublicId]
       properties:
-        cloudinaryPublicId: { type: string }
-        secureUrl: { type: string, format: uri }
-        mimeType: { type: string }
-        sizeBytes: { type: integer, maximum: 5242880 }
+        cloudinaryPublicId: { type: string, minLength: 5, maxLength: 255 }
     ModerationActionRequest:
       type: object
       properties:
-        reason: { type: string, minLength: 5, maxLength: 300 }
         comment: { type: string, maxLength: 300 }
+    RejectReportRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 300 }
+    FlagReportRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 300 }
     StreetDetailResponse:
       type: object
       required: [id, pilotAreaId, pilotAreaName, highwayType, footpathStatus, accessibilityStatus, tactilePaving, segments, crossings, sourceName, observedAt, freshnessState, approvedReports]
@@ -697,7 +703,7 @@ paths:
       security: [{ bearerAuth: [] }]
       x-required-roles: [moderator, admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ModerationActionRequest' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RejectReportRequest' } } } }
       responses:
         '200': { description: Rejected, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -711,7 +717,7 @@ paths:
       security: [{ bearerAuth: [] }]
       x-required-roles: [moderator, admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ModerationActionRequest' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RejectReportRequest' } } } }
       responses:
         '200': { description: Flagged, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

@@ -52,12 +52,11 @@ Every MVP screen is specified below with route, roles, layout, APIs, states, and
 | Footpath Badge | `footpathStatus` | `GET /api/v1/streets/:id` | `road_segments` | `"Unknown"` |
 | Accessibility | `accessibilityStatus`, `tactilePaving` | `GET /api/v1/streets/:id` | `pedestrian_segments` | `"Not Mapped"` |
 | Freshness | `sourceName`, `observedAt` | `GET /api/v1/streets/:id` | `infrastructure_observations` | `"OpenStreetMap"` |
-| Active Issues | `reports[]` | `GET /api/v1/streets/:id` | `user_reports` | `"No active reports"` |
+| Active Issues | `approvedReports[]` | `GET /api/v1/streets/:id` | `user_reports` | `"No active reports"` |
 
 ## S-08: Issue Reporting Workflow (`/reports/new`)
 - **Roles:** User (Authenticated)
-- **Steps:** 1. Location Pin (GPS or map drag) -> 2. Category (7 enums) -> 3. Description (10–500 chars) + Optional Photos (0–3, max 5MB) -> 4. Review & Duplicate Warning -> 5. Submit (`POST /api/v1/reports`).
-- **Cloudinary Photo Flow:** For each photo, Flutter calls `POST /api/v1/reports/:id/media/sign` -> uploads directly to Cloudinary -> confirms via `POST /api/v1/reports/:id/media`.
+- **Steps:** 1. Location Pin (GPS or map drag) -> 2. Category (7 enums) -> 3. Description (10–500 chars) -> 4. Create Draft (`POST /api/v1/reports`) -> 5. Optional Photos (0–3, max 5MB: `POST /api/v1/reports/:id/media/sign` -> Cloudinary upload -> `POST /api/v1/reports/:id/media` with `cloudinaryPublicId`) -> 6. Review & Duplicate Warning -> 7. Submit (`POST /api/v1/reports/:id/submit`).
 
 ## S-09: My Reports & Report Detail (`/reports`, `/reports/:id`)
 - **Roles:** User (Owner only)

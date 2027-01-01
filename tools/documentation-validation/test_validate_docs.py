@@ -65,5 +65,21 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(tmp_root)
             self.assertTrue(any("Cloudinary" in f for f in failures))
 
+    def test_detects_optional_reject_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = self._copy_repo(tmp)
+            p = tmp_root / "docs" / "api" / "openapi.yaml"
+            p.write_text(p.read_text(encoding="utf-8").replace("required: [reason]", "required: []"), encoding="utf-8")
+            _, failures = run_validation(tmp_root)
+            self.assertTrue(any("RejectReportRequest" in f for f in failures))
+
+    def test_detects_missing_s08_submit_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = self._copy_repo(tmp)
+            p = tmp_root / "docs" / "ux" / "MOBILE_SCREEN_SPECIFICATIONS.md"
+            p.write_text(p.read_text(encoding="utf-8").replace("/reports/:id/submit", "/reports"), encoding="utf-8")
+            _, failures = run_validation(tmp_root)
+            self.assertTrue(any("S-08" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()

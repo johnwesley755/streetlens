@@ -71,6 +71,9 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
     sd_props = schemas.get("StreetDetailResponse", {}).get("properties", {})
     check("StreetDetailResponse has S-07 fields", all(f in sd_props for f in ["pilotAreaName", "footpathStatus", "accessibilityStatus", "tactilePaving", "freshnessState"]))
     check("UserRolesResponse schema present", "UserRolesResponse" in schemas)
+    check("RejectReportRequest requires reason", "reason" in schemas.get("RejectReportRequest", {}).get("required", []))
+    rmc_props = schemas.get("ReportMediaConfirmRequest", {}).get("properties", {})
+    check("ReportMediaConfirmRequest does not trust client secureUrl/sizeBytes", "cloudinaryPublicId" in rmc_props and "secureUrl" not in rmc_props and "sizeBytes" not in rmc_props)
     check("ModerationReportResponse has mediaUrls", "mediaUrls" in str(schemas.get("ModerationReportResponse", {})))
     cld_txt = (root / ".agent" / "skills" / "streetlens-cloudinary" / "SKILL.md").read_text(encoding="utf-8")
     check("Cloudinary skill requires independent verification", "independently verifies" in cld_txt)
@@ -104,6 +107,8 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
 
     ux_txt = (root / "docs" / "ux" / "MOBILE_SCREEN_SPECIFICATIONS.md").read_text(encoding="utf-8")
     check("Mobile UX integrates GEO-08", "GEO-08" in ux_txt)
+    check("Mobile S-07 uses approvedReports[]", "approvedReports[]" in ux_txt)
+    check("Mobile S-08 calls /reports/:id/submit", "/reports/:id/submit" in ux_txt)
     check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md exists", (root / "docs" / "ux" / "WEB_ADMIN_SCREEN_SPECIFICATIONS.md").exists())
 
     skills = [p.parent.name for p in (root / ".agent" / "skills").glob("*/SKILL.md")]
