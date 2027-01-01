@@ -11,7 +11,7 @@
 2. **Overpass / OSM Query Strategy:** Query per pilot-area bounding box/polygon via Overpass API (`httpx`), requesting:
    - `way["highway"]` (excluding `proposed`, `construction`, `raceway`)
    - `node["highway"="crossing"]` and `way["footway"="crossing"]`
-   - Sidewalk/footway ways (`way["highway"="footway"]`, `way["sidewalk"]`)
+   - Sidewalk/footway ways (`way["highway"="footway"]`, `way["sidewalk"]`, `way["sidewalk:left"]`, `way["sidewalk:right"]`)
 3. **Rate Limiting, Retry & Backoff:** Respect Overpass usage policy (sequential per-area queries, minimum 2s pause between areas, explicit `User-Agent`, exponential backoff `2s -> 4s -> 8s -> 16s`, max 4 retries on `429`/`5xx`/timeout).
 4. **Raw Source Preservation:** Save raw JSON responses locally under run-scoped artifacts (`data-pipeline/artifacts/<run_id>/<area_slug>.json`, gitignored) and store original element tags in `infrastructure_observations.raw_tags` (`jsonb`).
 5. **Tag Normalization (12 Required Attributes):**
@@ -26,7 +26,7 @@
 | `kerb` | `pedestrian_segments.kerb_type` / `crossings.kerb` | `flush`/`lowered`/`raised` | `unknown` | Usually node-level only |
 | `tactile_paving` | `tactile_paving` | `yes` -> `present`; `no` -> `absent` | `unknown` | Incomplete coverage |
 | `lit` | `pedestrian_segments.lit` | `yes` -> `present`; `no` -> `absent` | `unknown` | Working status unknown |
-| `wheelchair` | `road_segments.accessibility_status` | `yes` -> `present`; `no` -> `absent`; `limited` -> `conflicting` (annotated) | `unknown` | Never guarantee accessibility |
+| `wheelchair` | `road_segments.wheelchair_access` & `accessibility_status` | Preserve `yes`/`no`/`limited` honestly in `wheelchair_access` (`limited` is **not** `conflicting`; keep `conflicting` strictly for contradictory multi-source evidence). Map `accessibility_status`: `yes`->`present`, `no`->`absent`, `limited`/missing->`unknown` or `not_mapped`. | `not_mapped` / `unknown` | Never guarantee accessibility |
 | `crossing` | `crossings.crossing_type` | `traffic_signals`/`zebra`/`unmarked`/`island` | `unknown` | Signal timing unknown |
 | `smoothness` | `infrastructure_observations` | Lowercase string | Skip (not fabricated) | Subjective |
 | `incline` | `infrastructure_observations` | Raw string | Skip (not fabricated) | Rarely mapped |
@@ -37,11 +37,19 @@
 7. **Road Segmentation:** Split long OSM ways at intersections or attribute-change points; compute `length_meters` on a geodesic/projected calculation (`::geography` or UTM Zone 44N `EPSG:32644`).
 8. **Pedestrian Segment & Sidewalk Side Interpretation:** Extract `side` (`left`, `right`, `both`, `unknown`) from `sidewalk` / `sidewalk:left` / `sidewalk:right` tags and associate with the parent `road_segment_id`.
 9. **Crossing Extraction:** Extract `highway=crossing` nodes as `Point` (`EPSG:4326`), snapping `road_segment_id` to the nearest segment within 15m (leave `NULL` if none).
-10. **Deduplication & Stable Identifiers:** Use OSM native IDs (`osm_way_id` for `roads`, `osm_node_id` for `crossings`) as `UNIQUE` upsert keys.
-11. **Incremental Synchronization & Idempotent Upserts:** Use `INSERT ... ON CONFLICT (osm_way_id) DO UPDATE` inside per-area PostgreSQL transactions so re-running produces zero duplicates. Deleted OSM ways are **not** hard-deleted automatically; mark/review stale ways after verification to avoid breaking foreign keys.
+10. **Deduplication & Deterministic Idempotency Strategy:**
+    - `roads`: `UNIQUE osm_way_id` (`INSERT ... ON CONFLICT (osm_way_id) DO UPDATE`).
+    - `crossings`: `UNIQUE osm_node_id` (`INSERT ... ON CONFLICT (osm_node_id) DO UPDATE`).
+    - `road_segments`: Deterministic `source_segment_key = "osm:{osm_way_id}:seg:{start_node_id}-{end_node_id}"` (`UNIQUE`). Repeated imports upsert in place with zero duplicate child rows; changed geometry updates geometry & length for matching key; previously active segments no longer produced by the parent way are marked `is_active = false` (not hard-deleted, preserving `user_reports.road_segment_id` FKs).
+    - `pedestrian_segments`: Deterministic `source_ped_key = "{source_segment_key}:ped:{side}"` (`UNIQUE`). Missing sides from re-import are marked `is_active = false`.
+11. **Incremental Synchronization & Transaction Boundaries:** Wrap each pilot area's upserts + `is_active = false` reconciliation + `data_quality_metrics` calculation inside a single PostgreSQL transaction so partial failures roll back cleanly per area without corrupting already-committed areas.
 12. **User Report Isolation:** Pipeline **never** modifies or deletes rows in `user_reports`, `report_media`, `report_status_history`, or `moderation_actions`.
 13. **Partial Failure Recovery & Run Tracking:** Insert `collection_runs` (`status='running'`) at start. If 1 of 5 areas fails, commit successful areas and finish run with `status='partial'` and `error_summary`. Compute `data_quality_metrics` after each area commit.
-14. **Provenance & ODbL Attribution:** Every `infrastructure_observations` row links to `data_sources` (`OpenStreetMap`) with `observed_at` (OSM element timestamp if available, else `NULL`) and `retrieved_at`. UI/API must display `"© OpenStreetMap contributors"` (ODbL 1.0).
+14. **Provenance, Timestamp Distinction & ODbL Attribution:** Every `infrastructure_observations` row links to `data_sources` (`OpenStreetMap`) and strictly separates:
+    - `source_modified_at`: OSM element last-modified timestamp (NOT proof of physical field inspection).
+    - `retrieved_at`: UTC timestamp when StreetLens fetched the element.
+    - `observed_at`: Actual physical field observation timestamp when independently available (**`NULL`** for raw OSM imports).
+    UI/API must display `"© OpenStreetMap contributors"` (ODbL 1.0) and never label `source_modified_at` as a verified field inspection.
 
 ---
 

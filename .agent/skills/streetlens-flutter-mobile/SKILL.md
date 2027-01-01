@@ -53,7 +53,8 @@ Deliver a genuine, native, outdoor-legible Android-first (iOS-compatible) Flutte
 ## Completion Checklist
 - [ ] All UI fields map 1:1 to `docs/api/openapi.yaml` (e.g., `S-07` uses `approvedReports[]`).
 - [ ] `S-08` calls `POST /reports/{id}/submit` explicitly after `draft` + optional media.
-- [ ] `S-09` uses `POST /reports/{id}/withdraw` for `pending` reports.
+- [ ] `S-09` uses `ReportDetailResponse` for `GET /reports/{id}` and `POST /reports/{id}/withdraw` for `pending` reports.
+- [ ] `S-07` handles nullable `observedAt` (`freshnessState == 'unknown'`) and never labels `sourceModifiedAt` as field verification.
 - [ ] Zero secrets in Dart code or assets.
 
 ## Related Skills

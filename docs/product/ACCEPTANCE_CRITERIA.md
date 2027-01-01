@@ -10,7 +10,7 @@ Every MVP feature must satisfy these verifiable criteria before release (verifie
 ## AC-02: Separate Evidence Status & Freshness (`MAP-002`)
 - **Given** a road segment with no `wheelchair` or `tactile_paving` tags in OSM,
 - **When** the user views Street Detail (`S-07`),
-- **Then** the UI displays evidence status `unknown` or `not_mapped` (never `present` or `absent`), freshness state (`current`, `aging`, `stale`, `unknown`) separately, source (`OpenStreetMap contributors`), and `observedAt`.
+- **Then** the UI displays evidence status `unknown` or `not_mapped` (never `present` or `absent`), `wheelchairAccess` (`limited` never mapped to `conflicting`), freshness state (`current`, `aging`, `stale`, `unknown`) derived solely from nullable `observedAt` (never disguising `sourceModifiedAt` as field verification), source (`OpenStreetMap contributors`), and `retrievedAt`.
 
 ## AC-03: Authentication & RS256 Session Security (`AUTH-001`, `AUTH-002`, `AUTH-003`, `SEC-001`)
 - **Given** a missing, invalid, non-RS256, wrong-audience, or expired JWT,
@@ -28,7 +28,9 @@ Every MVP feature must satisfy these verifiable criteria before release (verifie
 - **When** User B attempts to access/edit/delete/sign/submit User A's report,
 - **Then** the backend returns `403 Forbidden`.
 
-## AC-05: Pending Edit Prohibition & Explicit Withdrawal (`RPT-002`, `RPT-09`)
+## AC-05: Owner Report Detail, Pending Edit Prohibition & Explicit Withdrawal (`RPT-002`, `RPT-09`)
+- **Given** a user views their own report via `GET /api/v1/reports/{id}`,
+- **Then** the response returns `ReportDetailResponse` (`media[]`, `statusHistory[]`, no moderator-only fields).
 - **Given** a user's own `draft` report,
 - **When** the user calls `PATCH /api/v1/reports/{id}` or `DELETE /api/v1/reports/{id}`,
 - **Then** the edit returns `200` and the delete returns `204` (`Draft deleted`).

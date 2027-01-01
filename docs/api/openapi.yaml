@@ -97,12 +97,13 @@ components:
         highwayType: { type: string }
     RoadSegmentResponse:
       type: object
-      required: [id, roadId, footpathStatus, accessibilityStatus, lastUpdatedAt]
+      required: [id, roadId, footpathStatus, accessibilityStatus, wheelchairAccess, lastUpdatedAt]
       properties:
         id: { type: string, format: uuid }
         roadId: { type: string, format: uuid }
         footpathStatus: { type: string, enum: [present, absent, unknown, not_mapped, conflicting] }
-        accessibilityStatus: { type: string }
+        accessibilityStatus: { type: string, enum: [present, absent, unknown, not_mapped, conflicting] }
+        wheelchairAccess: { type: string, enum: [yes, limited, no, unknown, not_mapped] }
         lastUpdatedAt: { type: string, format: date-time }
     PedestrianSegmentResponse:
       type: object
@@ -170,20 +171,39 @@ components:
       properties:
         type: { type: string, enum: [FeatureCollection] }
         features: { type: array, items: { $ref: '#/components/schemas/GeoJsonFeature' } }
+    ReportCategory:
+      type: string
+      enum:
+        - blocked_footpath
+        - damaged_footpath
+        - construction_obstruction
+        - waterlogging
+        - parked_vehicle_obstruction
+        - missing_or_damaged_crossing
+        - other_pedestrian_issue
+    ReportMediaItem:
+      type: object
+      required: [id, secureUrl, mimeType, sizeBytes, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        secureUrl: { type: string, format: uri }
+        mimeType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+        sizeBytes: { type: integer, minimum: 1, maximum: 5242880 }
+        createdAt: { type: string, format: date-time }
     ReportCreateRequest:
       type: object
       required: [pilotAreaId, category, description, lat, lon]
       properties:
         pilotAreaId: { type: string, format: uuid }
         roadSegmentId: { type: string, format: uuid, nullable: true }
-        category: { type: string }
+        category: { $ref: '#/components/schemas/ReportCategory' }
         description: { type: string, minLength: 10, maxLength: 500 }
         lat: { type: number, format: double }
         lon: { type: number, format: double }
     ReportUpdateRequest:
       type: object
       properties:
-        category: { type: string }
+        category: { $ref: '#/components/schemas/ReportCategory' }
         description: { type: string, minLength: 10, maxLength: 500 }
     ReportResponse:
       type: object
@@ -191,10 +211,22 @@ components:
       properties:
         id: { type: string, format: uuid }
         pilotAreaId: { type: string, format: uuid }
-        category: { type: string }
+        category: { $ref: '#/components/schemas/ReportCategory' }
         description: { type: string }
         status: { type: string, enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn] }
         createdAt: { type: string, format: date-time }
+    ReportDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/ReportResponse'
+        - type: object
+          required: [lat, lon, updatedAt, media, statusHistory]
+          properties:
+            roadSegmentId: { type: string, format: uuid, nullable: true }
+            lat: { type: number, format: double }
+            lon: { type: number, format: double }
+            updatedAt: { type: string, format: date-time }
+            media: { type: array, items: { $ref: '#/components/schemas/ReportMediaItem' } }
+            statusHistory: { type: array, items: { $ref: '#/components/schemas/ReportStatusHistoryItem' } }
     ReportMediaSignResponse:
       type: object
       required: [signature, timestamp, cloudName, apiKey, folder]
@@ -225,7 +257,7 @@ components:
         reason: { type: string, minLength: 5, maxLength: 300 }
     StreetDetailResponse:
       type: object
-      required: [id, pilotAreaId, pilotAreaName, highwayType, footpathStatus, accessibilityStatus, tactilePaving, segments, crossings, sourceName, observedAt, freshnessState, approvedReports]
+      required: [id, pilotAreaId, pilotAreaName, highwayType, footpathStatus, accessibilityStatus, wheelchairAccess, tactilePaving, segments, crossings, sourceName, retrievedAt, freshnessState, approvedReports]
       properties:
         id: { type: string, format: uuid }
         pilotAreaId: { type: string, format: uuid }
@@ -233,12 +265,15 @@ components:
         name: { type: string, nullable: true }
         highwayType: { type: string }
         footpathStatus: { type: string, enum: [present, absent, unknown, not_mapped, conflicting] }
-        accessibilityStatus: { type: string }
-        tactilePaving: { type: string }
+        accessibilityStatus: { type: string, enum: [present, absent, unknown, not_mapped, conflicting] }
+        wheelchairAccess: { type: string, enum: [yes, limited, no, unknown, not_mapped], description: 'Preserves OSM wheelchair tag honestly; limited is distinct from conflicting.' }
+        tactilePaving: { type: string, enum: [present, absent, unknown, not_mapped, conflicting] }
         segments: { type: array, items: { $ref: '#/components/schemas/RoadSegmentResponse' } }
         crossings: { type: array, items: { $ref: '#/components/schemas/CrossingResponse' } }
         sourceName: { type: string, example: OpenStreetMap }
-        observedAt: { type: string, format: date-time }
+        sourceModifiedAt: { type: string, format: date-time, nullable: true, description: 'Source element last-modified timestamp (NOT proof of physical field inspection).' }
+        retrievedAt: { type: string, format: date-time, description: 'UTC timestamp when StreetLens retrieved the record.' }
+        observedAt: { type: string, format: date-time, nullable: true, description: 'Actual field observation timestamp when independently available; null yields freshnessState=unknown.' }
         freshnessState: { type: string, enum: [current, aging, stale, unknown] }
         approvedReports: { type: array, items: { $ref: '#/components/schemas/ReportResponse' } }
     ReportStatusHistoryItem:
@@ -415,6 +450,7 @@ paths:
       responses:
         '200': { description: Tokens issued, content: { application/json: { schema: { $ref: '#/components/schemas/AuthTokensResponse' } } } }
         '401': { description: Invalid Firebase ID token, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Email already registered via Email OTP (ACCOUNT_EMAIL_CONFLICT; no silent linking), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /auth/refresh:
     post:
       operationId: authRefresh
@@ -620,9 +656,10 @@ paths:
       x-required-roles: [user, moderator, admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
-        '200': { description: Report detail, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
+        '200': { description: Owner-facing report detail (includes media and status history, no moderator-only fields), content: { application/json: { schema: { $ref: '#/components/schemas/ReportDetailResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { description: Report not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     patch:
       operationId: reportUpdate
       tags: [Reports]

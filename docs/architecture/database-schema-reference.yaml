@@ -100,15 +100,18 @@ tables:
       - { name: idx_roads_geometry_gist, columns: [geometry], type: gist }
 
   road_segments:
-    purpose: Split segments of a road storing latest reconciled evidence status.
+    purpose: Split segments of a road storing latest reconciled evidence status and deterministic pipeline key.
     primary_key: [id]
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
       road_id: { type: uuid, nullable: false, fk: roads.id, on_delete: CASCADE }
+      source_segment_key: { type: varchar(128), nullable: false, unique: true }
       geometry: { type: "geometry(LineString, 4326)", nullable: false, srid: 4326 }
       length_meters: { type: "numeric(10,2)", nullable: false, check: "length_meters >= 0" }
       footpath_status: { type: varchar(32), nullable: false, default: "'unknown'", check: "footpath_status IN ('present','absent','unknown','not_mapped','conflicting')" }
       accessibility_status: { type: varchar(32), nullable: false, default: "'unknown'", check: "accessibility_status IN ('present','absent','unknown','not_mapped','conflicting')" }
+      wheelchair_access: { type: varchar(24), nullable: false, default: "'unknown'", check: "wheelchair_access IN ('yes','limited','no','unknown','not_mapped')" }
+      is_active: { type: boolean, nullable: false, default: true }
       last_updated_at: { type: timestamptz, nullable: false }
     indexes:
       - { name: idx_road_segments_road_id, columns: [road_id], type: btree }
@@ -120,6 +123,7 @@ tables:
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
       road_segment_id: { type: uuid, nullable: false, fk: road_segments.id, on_delete: CASCADE }
+      source_ped_key: { type: varchar(128), nullable: false, unique: true }
       side: { type: varchar(16), nullable: false, default: "'unknown'", check: "side IN ('left','right','both','unknown')" }
       surface: { type: varchar(64), nullable: true }
       width_meters: { type: "numeric(5,2)", nullable: true, check: "width_meters IS NULL OR width_meters > 0" }
@@ -127,6 +131,7 @@ tables:
       tactile_paving: { type: varchar(24), nullable: false, default: "'unknown'", check: "tactile_paving IN ('present','absent','unknown','not_mapped','conflicting')" }
       lit: { type: varchar(24), nullable: false, default: "'unknown'", check: "lit IN ('present','absent','unknown','not_mapped','conflicting')" }
       geometry: { type: "geometry(LineString, 4326)", nullable: false, srid: 4326 }
+      is_active: { type: boolean, nullable: false, default: true }
     indexes:
       - { name: idx_ped_segments_road_segment, columns: [road_segment_id], type: btree }
       - { name: idx_ped_segments_geometry_gist, columns: [geometry], type: gist }
@@ -147,7 +152,7 @@ tables:
       - { name: idx_crossings_geometry_gist, columns: [geometry], type: gist }
 
   infrastructure_observations:
-    purpose: Immutable historical provenance observations per road segment and source.
+    purpose: Immutable historical provenance observations distinguishing source_modified_at, retrieved_at, and actual observed_at.
     primary_key: [id]
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
@@ -156,6 +161,7 @@ tables:
       attribute: { type: varchar(64), nullable: false }
       value: { type: varchar(128), nullable: false }
       raw_tags: { type: jsonb, nullable: true }
+      source_modified_at: { type: timestamptz, nullable: true }
       observed_at: { type: timestamptz, nullable: true }
       retrieved_at: { type: timestamptz, nullable: false, default: now() }
     indexes:

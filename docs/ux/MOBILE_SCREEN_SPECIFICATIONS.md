@@ -66,9 +66,9 @@
 |---|---|---|---|
 | Header | `name`, `pilotAreaName` | `roads`, `pilot_areas` | `"Unnamed Road"` |
 | Footpath Evidence | `footpathStatus` | `road_segments` | `"unknown"` (never `"absent"`) |
-| Accessibility | `accessibilityStatus`, `tactilePaving` | `road_segments`, `pedestrian_segments` | `"not_mapped"` / `"unknown"` |
+| Accessibility | `accessibilityStatus`, `wheelchairAccess`, `tactilePaving` | `road_segments`, `pedestrian_segments` | `"not_mapped"` / `"unknown"` (`limited` shown as limited, never `"conflicting"`) |
 | Segments & Crossings | `segments[]`, `crossings[]` | `road_segments`, `crossings` | Per-segment badges |
-| Freshness & Source | `sourceName`, `observedAt`, `freshnessState` | `infrastructure_observations`, `data_sources` | `"OpenStreetMap"` + `"unknown"` |
+| Freshness & Source | `sourceName`, `sourceModifiedAt`, `retrievedAt`, `observedAt` (nullable), `freshnessState` | `infrastructure_observations`, `data_sources` | `"OpenStreetMap contributors"`; `observedAt == null` -> `"unknown"` (never label `sourceModifiedAt` as field verification) |
 | Active Issues | `approvedReports[]` | `user_reports` (`status='approved'`) | `"No active reports"` |
 
 - **States:** Loading, Empty (`approvedReports`), Error (`404`/network), Offline (cached with stale indicator).
@@ -91,7 +91,7 @@
 - **Purpose / Role:** View own reports, edit/delete drafts, explicitly withdraw pending reports (Authenticated Owner).
 - **APIs:**
   - `GET /api/v1/reports/mine` (`RPT-02`, `PaginatedReportsResponse`)
-  - `GET /api/v1/reports/{id}` (`RPT-03`)
+  - `GET /api/v1/reports/{id}` (`RPT-03`, returns owner-facing `ReportDetailResponse` with `media[]` and `statusHistory[]`, no moderator-only fields)
   - `PATCH /api/v1/reports/{id}` (`RPT-04`, **`draft` only**)
   - `DELETE /api/v1/reports/{id}` (`RPT-05`, **`draft` only** -> `204 Draft deleted`)
   - `POST /api/v1/reports/{id}/withdraw` (`RPT-09`, **`pending` only** -> `withdrawn`)

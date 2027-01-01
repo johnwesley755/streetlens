@@ -101,5 +101,75 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("$ref" in f for f in failures))
 
+    def test_detects_missing_db_column_type(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", "display_name: { type: varchar(80), nullable: false }", "display_name: { nullable: false }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("structured type" in f for f in failures))
+
+    def test_detects_missing_db_column_nullable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", "display_name: { type: varchar(80), nullable: false }", "display_name: { type: varchar(80) }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("structured type" in f for f in failures))
+
+    def test_detects_invalid_db_primary_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", "primary_key: [id]", "primary_key: [missing_pk]")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("primary keys" in f for f in failures))
+
+    def test_detects_missing_fk_on_delete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", "fk: pilot_areas.id, on_delete: SET NULL", "fk: pilot_areas.id")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("on_delete" in f for f in failures))
+
+    def test_detects_index_referencing_unknown_column(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", "columns: [account_status], type: btree", "columns: [ghost_col], type: btree")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("index definitions" in f for f in failures))
+
+    def test_detects_geometry_without_gist_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", "{ name: idx_pilot_areas_boundary_gist, columns: [boundary], type: gist }", "{ name: idx_pilot_areas_boundary_gist, columns: [boundary], type: btree }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("GiST" in f for f in failures))
+
+    def test_detects_non_nullable_observed_at(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml", "observedAt: { type: string, format: date-time, nullable: true", "observedAt: { type: string, format: date-time")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("observedAt" in f for f in failures))
+
+    def test_detects_missing_owner_report_detail_media(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml", "media: { type: array, items: { $ref: '#/components/schemas/ReportMediaItem' } }", "removed: { type: string }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("ReportDetailResponse" in f for f in failures))
+
+    def test_detects_wheelchair_limited_mapped_to_conflicting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_COLLECTION_SPECIFICATION.md", "Never guarantee accessibility", "`limited` -> `conflicting`")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("wheelchair=limited" in f for f in failures))
+
+    def test_detects_missing_firebase_exchange_409(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml", "ACCOUNT_EMAIL_CONFLICT", "REMOVED_CONFLICT")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("ACCOUNT_EMAIL_CONFLICT" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()

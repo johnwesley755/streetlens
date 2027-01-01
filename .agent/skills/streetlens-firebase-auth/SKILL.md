@@ -42,7 +42,7 @@ Handle external Google identity verification via Firebase Authentication **only*
 ## Failure & Edge Cases
 - Expired, revoked, wrong-project, or malformed Firebase ID token -> `401 Unauthorized` (generic error message).
 - Suspended or deleted `user_profiles` -> reject exchange with `403`/`401` and log audit event.
-- Email collision with an unlinked Email OTP account -> do not silently merge; return clear conflict error.
+- Email collision with an unlinked Email OTP account (`firebase_uid IS NULL`) -> do **not** silently merge or duplicate `user_profiles.email`; return **`409 Conflict` (`ACCOUNT_EMAIL_CONFLICT`)** prompting Email OTP sign-in. Explicit authenticated linking is Post-MVP.
 
 ## Testing & Validation Requirements
 - Mock `FirebaseAuth` in Spring Boot unit/MockMvc tests (valid token, expired token, revoked token, suspended user).

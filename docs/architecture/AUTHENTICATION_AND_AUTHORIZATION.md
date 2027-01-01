@@ -34,7 +34,7 @@
 
 ### 2.3 Anti-Enumeration & Account Linking
 - `POST /api/v1/auth/otp/request` and `/otp/resend` always return `202 Accepted` with a generic message regardless of whether the email exists.
-- **No Silent Auto-Linking:** A Google Sign-In account (`firebase_uid`) and an Email OTP account are **never** silently merged solely because their emails match. Account linking requires verified ownership of both identities in an explicit authenticated workflow (deferred post-MVP).
+- **No Silent Auto-Linking & Deterministic Email Collision:** `user_profiles.email` is `UNIQUE`. If Google Sign-In (`POST /api/v1/auth/firebase-exchange`) returns a verified email matching an existing `user_profiles.email` registered via Email OTP (`firebase_uid IS NULL`), Spring Boot **must NOT** silently merge accounts or create a duplicate row. It returns **`409 Conflict`** with error code `ACCOUNT_EMAIL_CONFLICT`, directing the user to sign in with Email OTP. Explicit authenticated account linking (verifying control of both identities) is deferred to **Post-MVP (Phase 2)**.
 
 ---
 

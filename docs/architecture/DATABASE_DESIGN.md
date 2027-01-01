@@ -50,10 +50,10 @@ Exact column types, nullability, defaults, PKs, FKs, `ON DELETE` rules, unique/c
 ### Geographic Baseline (Independent of User Reports)
 6. **`pilot_areas`** — `boundary geometry(MultiPolygon, 4326)` with `GIST` index.
 7. **`roads`** — `osm_way_id` UNIQUE, `pilot_area_id` -> `pilot_areas.id` (`ON DELETE RESTRICT`), `geometry geometry(LineString, 4326)` with `GIST` index.
-8. **`road_segments`** — Latest reconciled segment state; `footpath_status` and `accessibility_status` CHECK IN `('present','absent','unknown','not_mapped','conflicting')` (never `'outdated'`). `geometry geometry(LineString, 4326)` with `GIST` index.
-9. **`pedestrian_segments`** — `side` IN `('left','right','both','unknown')`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`, `geometry geometry(LineString, 4326)` with `GIST` index.
+8. **`road_segments`** — Latest reconciled segment state with deterministic `source_segment_key` (`UNIQUE`, for idempotent re-imports) and `is_active` flag. `footpath_status` and `accessibility_status` CHECK IN `('present','absent','unknown','not_mapped','conflicting')` (never `'outdated'`). `wheelchair_access` CHECK IN `('yes','limited','no','unknown','not_mapped')` preserves OSM `wheelchair=limited` honestly without conflating it with `conflicting`. `geometry geometry(LineString, 4326)` with `GIST` index.
+9. **`pedestrian_segments`** — Deterministic `source_ped_key` (`UNIQUE`), `is_active`, `side` IN `('left','right','both','unknown')`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`, `geometry geometry(LineString, 4326)` with `GIST` index.
 10. **`crossings`** — `osm_node_id` UNIQUE, `road_segment_id` -> `road_segments.id` (`ON DELETE SET NULL`), `crossing_type`, `tactile_paving`, `kerb`, `geometry geometry(Point, 4326)` with `GIST` index.
-11. **`infrastructure_observations`** — **Immutable historical observations** storing `source_id`, `attribute`, `value`, optional `raw_tags` (`jsonb`), nullable `observed_at`, and `retrieved_at`.
+11. **`infrastructure_observations`** — **Immutable historical observations** storing `source_id`, `attribute`, `value`, optional `raw_tags` (`jsonb`), `source_modified_at` (OSM element modification timestamp — NOT proof of physical field inspection), nullable `observed_at` (actual field observation timestamp when independently available), and `retrieved_at` (StreetLens fetch timestamp).
 
 ### Community Reporting & Moderation
 12. **`user_reports`** — Kept strictly separate from OSM tables so pipeline re-imports never overwrite user reports. `status` CHECK IN `('draft','pending','approved','rejected','flagged','resolved','expired','withdrawn')`. `location geometry(Point, 4326)` with `GIST` index. `version` supports optimistic concurrency locking.

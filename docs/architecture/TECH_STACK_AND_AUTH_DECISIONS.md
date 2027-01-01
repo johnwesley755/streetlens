@@ -29,6 +29,7 @@
 
 ### Why Option B over Option A (Direct Firebase ID Token)
 - **Unified Contract:** Both Google Sign-In and backend Email OTP produce the exact same Spring Boot Access JWT + Refresh Token pair.
+- **Email Collision Rule:** `user_profiles.email` is `UNIQUE`. If Google Sign-In returns an email already registered via Email OTP (`firebase_uid IS NULL`), the backend returns **`409 Conflict` (`ACCOUNT_EMAIL_CONFLICT`)** without silently merging accounts (explicit linking is Post-MVP).
 - **Immediate Revocation:** Refresh tokens are revoked in PostgreSQL on logout, logout-all, suspension, or account deletion.
 - **Server-Side RBAC:** Authorization roles (`user`, `moderator`, `admin`) are stored and resolved solely from PostgreSQL `user_roles`, never from client-editable claims.
 

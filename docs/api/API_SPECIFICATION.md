@@ -17,7 +17,7 @@
 - `AUTH-01` `POST /api/v1/auth/otp/request` | Body: `OtpRequestRequest` | `202` (anti-enumeration), `429`
 - `AUTH-02` `POST /api/v1/auth/otp/verify` | Body: `OtpVerifyRequest` | `200` `AuthTokensResponse`, `400`
 - `AUTH-03` `POST /api/v1/auth/otp/resend` | Body: `OtpResendRequest` | `202`, `429` (60s cooldown)
-- `AUTH-04` `POST /api/v1/auth/firebase-exchange` | Body: `FirebaseExchangeRequest` | `200` `AuthTokensResponse`, `401`
+- `AUTH-04` `POST /api/v1/auth/firebase-exchange` | Body: `FirebaseExchangeRequest` | `200` `AuthTokensResponse`, `401`, `409` (`ACCOUNT_EMAIL_CONFLICT` if email belongs to an Email OTP account; no silent linking)
 - `AUTH-05` `POST /api/v1/auth/refresh` | Body: `RefreshTokenRequest` | `200` `AuthTokensResponse`, `401` (reuse revokes family)
 - `AUTH-06` `POST /api/v1/auth/logout` | Auth: JWT | Body: `LogoutRequest` | `204`, `401`, `403`
 - `AUTH-07` `POST /api/v1/auth/logout-all` | Auth: JWT | `204`, `401`, `403`
@@ -33,14 +33,14 @@
 - `GEO-08` `GET /api/v1/areas/{slug}/streets` (`?page=0&size=20&sort=name,asc|name,desc`) -> `200` `PaginatedStreetsResponse`, `404`
 - `GEO-03` `GET /api/v1/streets/search` (`?q=&areaSlug=`) -> `200` `PaginatedStreetsResponse`
 - `GEO-04` `GET /api/v1/streets/nearby` (`?lat=&lon=&radiusM=500`, max `2000`) -> `200` `StreetResponse[]`
-- `GEO-05` `GET /api/v1/streets/{id}` -> `200` `StreetDetailResponse` (includes `pilotAreaName`, `footpathStatus`, `accessibilityStatus`, `tactilePaving`, `segments`, `crossings`, `sourceName`, `observedAt`, `freshnessState`, `approvedReports`), `404`
+- `GEO-05` `GET /api/v1/streets/{id}` -> `200` `StreetDetailResponse` (includes `pilotAreaName`, `footpathStatus`, `accessibilityStatus`, `wheelchairAccess`, `tactilePaving`, `segments`, `crossings`, `sourceName`, `sourceModifiedAt`, `retrievedAt`, nullable `observedAt`, `freshnessState`, `approvedReports`), `404`
 - `GEO-06` `GET /api/v1/segments/{id}` -> `200` `RoadSegmentResponse`, `404`
 - `GEO-07` `GET /api/v1/map/geojson` (`?bbox=minLon,minLat,maxLon,maxLat&layers=footpaths,crossings,obstructions`) -> `200` `GeoJsonFeatureCollection`
 
 ## 5. Reports (Authenticated; Ownership Enforced)
 - `RPT-01` `POST /api/v1/reports` | Body: `ReportCreateRequest` -> `201` `ReportResponse` (`status: draft`), `401`, `403`
 - `RPT-02` `GET /api/v1/reports/mine` -> `200` `PaginatedReportsResponse`, `401`, `403`
-- `RPT-03` `GET /api/v1/reports/{id}` -> `200` `ReportResponse`, `401`, `403`
+- `RPT-03` `GET /api/v1/reports/{id}` -> `200` `ReportDetailResponse` (owner-facing detail with `media[]` and `statusHistory[]`, no moderator-only fields), `401`, `403`, `404`
 - `RPT-04` `PATCH /api/v1/reports/{id}` | Body: `ReportUpdateRequest` (`draft` only; `pending` cannot be edited) -> `200` `ReportResponse`, `400`, `401`, `403`, `404`, `409`
 - `RPT-05` `DELETE /api/v1/reports/{id}` (`draft` only; permanently deletes draft — NOT withdrawal) -> `204` (`Draft deleted`), `401`, `403`, `404`, `409`
 - `RPT-06` `POST /api/v1/reports/{id}/media/sign` (`draft` only, max 3 photos) -> `200` `ReportMediaSignResponse`, `400`, `401`, `403`, `409`

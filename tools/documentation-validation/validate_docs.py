@@ -126,7 +126,26 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
 
     check("Typed pagination schemas present", all(s in schemas for s in TYPED_PAGINATION))
     check("Typed GeoJSON schemas present", all(s in schemas for s in ["GeoJsonPosition", "GeoJsonPoint", "GeoJsonLineString", "GeoJsonPolygon", "GeoJsonFeature", "GeoJsonFeatureCollection"]))
-    check("StreetDetailResponse has S-07 fields", all(f in schemas.get("StreetDetailResponse", {}).get("properties", {}) for f in ["pilotAreaName", "footpathStatus", "accessibilityStatus", "tactilePaving", "freshnessState", "approvedReports"]))
+    # Owner-facing ReportDetailResponse vs ModerationReportResponse
+    rpt_get_ref = paths.get("/reports/{id}", {}).get("get", {}).get("responses", {}).get("200", {}).get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "")
+    check("GET /reports/{id} returns ReportDetailResponse", rpt_get_ref.endswith("/ReportDetailResponse"), rpt_get_ref)
+    rd_allof = schemas.get("ReportDetailResponse", {}).get("allOf", [{}, {}])
+    rd_obj = rd_allof[1] if len(rd_allof) > 1 else {}
+    rd_props = rd_obj.get("properties", {})
+    check("ReportDetailResponse includes media, statusHistory, updatedAt without moderator-only fields",
+          all(k in rd_props for k in ["media", "statusHistory", "updatedAt"]) and "moderationActions" not in rd_props and "reporterDisplayName" not in rd_props)
+    check("ReportMediaItem schema present", all(k in schemas.get("ReportMediaItem", {}).get("properties", {}) for k in ["id", "secureUrl", "mimeType", "sizeBytes"]))
+
+    # Nullable observedAt, sourceModifiedAt, retrievedAt, wheelchairAccess
+    sd_props = schemas.get("StreetDetailResponse", {}).get("properties", {})
+    check("StreetDetailResponse has S-07 fields", all(f in sd_props for f in ["pilotAreaName", "footpathStatus", "accessibilityStatus", "wheelchairAccess", "tactilePaving", "freshnessState", "approvedReports", "sourceModifiedAt", "retrievedAt", "observedAt"]))
+    check("StreetDetailResponse.observedAt is nullable", sd_props.get("observedAt", {}).get("nullable") is True and "observedAt" not in schemas.get("StreetDetailResponse", {}).get("required", []))
+    wa_enum = sd_props.get("wheelchairAccess", {}).get("enum", [])
+    check("StreetDetailResponse.wheelchairAccess preserves limited without conflicting", "limited" in wa_enum and "conflicting" not in wa_enum, str(wa_enum))
+
+    # Auth email collision 409
+    fb_409 = paths.get("/auth/firebase-exchange", {}).get("post", {}).get("responses", {}).get("409", {})
+    check("POST /auth/firebase-exchange declares 409 ACCOUNT_EMAIL_CONFLICT", "ACCOUNT_EMAIL_CONFLICT" in fb_409.get("description", ""), str(fb_409))
     check("UserRolesResponse schema present", "UserRolesResponse" in schemas)
     check("RejectReportRequest and FlagReportRequest require reason", "reason" in schemas.get("RejectReportRequest", {}).get("required", []) and "reason" in schemas.get("FlagReportRequest", {}).get("required", []))
     flag_ref = paths.get("/moderation/reports/{id}/flag", {}).get("post", {}).get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "")
@@ -152,16 +171,24 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("All 19 required tables in database-schema-reference.yaml", all(t in db_tables for t in REQUIRED_TABLES))
 
     malformed_cols = []
+    bad_pks = []
     broken_fks = []
+    missing_on_delete = []
+    bad_idx_cols = []
     missing_gist = []
+    bad_srid = []
     for tname, tdef in db_tables.items():
         cols = tdef.get("columns")
         if not isinstance(cols, dict) or len(cols) == 0:
             malformed_cols.append(f"{tname} (columns not structured dict)")
             continue
+        pks = tdef.get("primary_key", [])
+        if not pks or any(pk not in cols for pk in pks):
+            bad_pks.append(f"{tname}: {pks}")
         for cname, cdef in cols.items():
             if not isinstance(cdef, dict) or "type" not in cdef or "nullable" not in cdef:
                 malformed_cols.append(f"{tname}.{cname}")
+                continue
             fk = cdef.get("fk")
             if fk:
                 if "." not in fk:
@@ -170,16 +197,39 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
                     ref_t, ref_c = fk.split(".", 1)
                     if ref_t not in db_tables or ref_c not in db_tables[ref_t].get("columns", {}):
                         broken_fks.append(f"{tname}.{cname} -> {fk}")
+                if not cdef.get("on_delete"):
+                    missing_on_delete.append(f"{tname}.{cname}")
             ctype = str(cdef.get("type", ""))
             if ctype.startswith("geometry("):
+                if cdef.get("srid") != 4326 or "4326" not in ctype:
+                    bad_srid.append(f"{tname}.{cname}")
                 idxs = tdef.get("indexes", [])
                 has_gist = any(idx.get("type") == "gist" and cname in idx.get("columns", []) for idx in idxs)
                 if not has_gist:
                     missing_gist.append(f"{tname}.{cname}")
+        for idx in tdef.get("indexes", []):
+            for ic in idx.get("columns", []):
+                if ic not in cols:
+                    bad_idx_cols.append(f"{tname}.{idx.get('name')}.{ic}")
 
     check("All DB columns have structured type and nullable definitions", len(malformed_cols) == 0, str(malformed_cols))
+    check("All DB primary keys reference valid columns", len(bad_pks) == 0, str(bad_pks))
     check("All DB foreign-key targets resolve", len(broken_fks) == 0, str(broken_fks))
+    check("All DB foreign keys declare on_delete behaviour", len(missing_on_delete) == 0, str(missing_on_delete))
+    check("All DB index definitions reference existing columns", len(bad_idx_cols) == 0, str(bad_idx_cols))
+    check("All PostGIS geometry columns use SRID 4326", len(bad_srid) == 0 and db_ref.get("srid") == 4326, str(bad_srid))
     check("All PostGIS geometry columns have GiST indexes", len(missing_gist) == 0, str(missing_gist))
+
+    # Report category enum parity between OpenAPI and DB
+    api_cats = set(schemas.get("ReportCategory", {}).get("enum", []))
+    db_cat_check = db_tables.get("user_reports", {}).get("columns", {}).get("category", {}).get("check", "")
+    check("ReportCategory enum matches DB user_reports.category CHECK", len(api_cats) == 7 and all(f"'{c}'" in db_cat_check for c in api_cats), str(api_cats))
+
+    # Idempotency keys & timestamp separation in DB YAML
+    check("DB YAML defines deterministic segment keys and source_modified_at",
+          "source_segment_key" in db_tables.get("road_segments", {}).get("columns", {}) and
+          "source_ped_key" in db_tables.get("pedestrian_segments", {}).get("columns", {}) and
+          "source_modified_at" in db_tables.get("infrastructure_observations", {}).get("columns", {}))
 
     ur_check = db_tables.get("user_reports", {}).get("columns", {}).get("status", {}).get("check", "")
     check("DB YAML user_reports status CHECK includes all 8 states", all(f"'{s}'" in ur_check for s in REPORT_STATES), ur_check)
@@ -228,10 +278,11 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     dq_txt = (root / "docs" / "data" / "DATA_QUALITY_RULES.md").read_text(encoding="utf-8")
     dc_txt = (root / "docs" / "data" / "DATA_COLLECTION_SPECIFICATION.md").read_text(encoding="utf-8")
 
-    check("Mobile UX S-07/S-08/S-09 match OpenAPI & lifecycle", "approvedReports[]" in ux_txt and "/reports/{id}/submit" in ux_txt and "/reports/{id}/withdraw" in ux_txt and "GEO-08" in ux_txt)
+    check("Mobile UX S-07/S-08/S-09 match OpenAPI & lifecycle", "approvedReports[]" in ux_txt and "ReportDetailResponse" in ux_txt and "wheelchairAccess" in ux_txt and "sourceModifiedAt" in ux_txt and "/reports/{id}/submit" in ux_txt and "/reports/{id}/withdraw" in ux_txt and "GEO-08" in ux_txt)
     check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md has full screen specs (11 screens)", all(k in admin_ux_txt for k in ["Admin Login", "Moderator Dashboard", "Pending Report Queue", "Report Review", "Media Preview", "Collection Run History", "Data Quality Dashboard", "Audit Log Browser", "User Role Management"]))
-    check("DATA_QUALITY_RULES separates evidence & freshness with 90/180 thresholds", "90 days" in dq_txt and "180 days" in dq_txt and "Freshness State" in dq_txt and "outdated" not in dq_txt.lower())
-    check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline"]))
+    check("DATA_QUALITY_RULES separates evidence & freshness with 90/180 thresholds", "90 days" in dq_txt and "180 days" in dq_txt and "Freshness State" in dq_txt and "source_modified_at" in dq_txt and "outdated" not in dq_txt.lower())
+    check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags, sidewalk:left/right, and idempotency keys", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "sidewalk:left", "sidewalk:right", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline", "source_segment_key", "source_ped_key"]))
+    check("DATA_COLLECTION_SPECIFICATION does not map wheelchair=limited to conflicting", "limited` -> `conflicting`" not in dc_txt)
 
     # --- Legacy Architecture Prohibition ---
     active_stack_docs = [

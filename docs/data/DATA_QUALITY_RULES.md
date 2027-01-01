@@ -15,12 +15,17 @@
 
 ---
 
-## 2. Freshness State (Independent Dimension)
-Calculated from `infrastructure_observations.observed_at` relative to current UTC time:
+## 2. Source Timestamps & Freshness State (Independent Dimension)
+StreetLens strictly separates three timestamps:
+- **`source_modified_at`:** Source element last-modified timestamp (e.g., OSM metadata). **Not** proof of a physical field inspection.
+- **`retrieved_at`:** UTC timestamp when StreetLens ingested the record.
+- **`observed_at`:** Actual physical field observation timestamp when independently available (**nullable**; `NULL` for raw OSM imports).
+
+Freshness State is calculated **only** from `observed_at` relative to current UTC time (never from `retrieved_at` or `source_modified_at` disguised as field verification):
 - **`current`:** `0 <= age <= 90 days`
 - **`aging`:** `91 <= age <= 180 days`
 - **`stale`:** `age > 180 days`
-- **`unknown`:** `observed_at IS NULL` (no reliable observation timestamp)
+- **`unknown`:** `observed_at IS NULL` (no reliable field observation timestamp)
 
 ---
 
@@ -36,5 +41,6 @@ Calculated from `infrastructure_observations.observed_at` relative to current UT
 
 ## 4. Conflict & Honesty Rules
 - When two sources disagree on an infrastructure attribute, store both immutable rows in `infrastructure_observations` and set the segment's reconciled status to `conflicting` rather than silently overwriting.
+- **Wheelchair `limited`:** `wheelchair=limited` is preserved honestly in `wheelchair_access` (`yes | limited | no | unknown | not_mapped`). It is **never** mapped to `conflicting`, which is reserved strictly for contradictory observations from multiple sources.
 - Never infer pedestrian crowding from vehicle traffic.
 - Never claim guaranteed wheelchair accessibility from incomplete OSM tags.

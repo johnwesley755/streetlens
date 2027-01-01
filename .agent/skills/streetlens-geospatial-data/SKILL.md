@@ -29,12 +29,12 @@ Provide day-one baseline pedestrian infrastructure data for the 5 OMR pilot area
 
 ## Workflow
 1. Load active `pilot_areas.boundary` polygons.
-2. Query Overpass sequentially with explicit `User-Agent`, >= 2s pause, and exponential backoff (`2s -> 4s -> 8s -> 16s`, max 4 retries).
-3. Save raw JSON artifacts locally (gitignored) and retain original tags in `infrastructure_observations`.
-4. Normalize tags (`unknown`/`not_mapped` for missing tags; never `absent`).
+2. Query Overpass sequentially (`way["highway"]`, `way["sidewalk"]`, `way["sidewalk:left"]`, `way["sidewalk:right"]`, `node["highway"="crossing"]`) with explicit `User-Agent`, >= 2s pause, and exponential backoff (`2s -> 4s -> 8s -> 16s`, max 4 retries).
+3. Save raw JSON artifacts locally (gitignored) and retain original tags in `infrastructure_observations` distinguishing `source_modified_at` (OSM element timestamp, NOT field inspection), `retrieved_at`, and nullable `observed_at` (actual field observation only).
+4. Normalize tags honestly (`unknown`/`not_mapped` for missing tags; never `absent`). Preserve `wheelchair=limited` in `wheelchair_access` (**never** map `limited` to `conflicting`).
 5. Validate/repair geometries (`shapely.is_valid` / `make_valid`); skip unrepairable rows with logs.
-6. Split road segments, derive `side`, extract `crossings` (`Point` within 15m snap).
-7. Idempotent `ON CONFLICT` upsert per area in a transaction; record `collection_runs` (`partial` if any area fails).
+6. Split road segments with deterministic `source_segment_key`, derive `side` with deterministic `source_ped_key`, extract `crossings` (`Point` within 15m snap).
+7. Idempotent `ON CONFLICT` upsert per area in a single transaction; mark vanished child segments `is_active = false` (never hard-delete to preserve `user_reports` FKs); record `collection_runs` (`partial` if any area fails).
 8. Compute `data_quality_metrics.mapped_footpath_pct` (excluding `unknown`/`not_mapped` from numerator).
 
 ## Security & Privacy Constraints

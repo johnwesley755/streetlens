@@ -21,7 +21,7 @@ All API calls in these journeys match `docs/api/openapi.yaml`.
 
 ## Journey 3: User Signs In (Firebase Google Sign-In or Backend Email OTP)
 1. Guest taps "Report Issue" or "Sign In" -> routed to `/auth/login` (`S-03`).
-2. **Option A (Google Sign-In):** Flutter obtains a Firebase ID token via `firebase_auth` + `google_sign_in` -> sends it once to `POST /api/v1/auth/firebase-exchange` -> Spring Boot verifies via Firebase Admin SDK and returns RS256 Access JWT + opaque Refresh Token.
+2. **Option A (Google Sign-In):** Flutter obtains a Firebase ID token via `firebase_auth` + `google_sign_in` -> sends it once to `POST /api/v1/auth/firebase-exchange` -> Spring Boot verifies via Firebase Admin SDK and returns RS256 Access JWT + opaque Refresh Token. If that email already belongs to an Email OTP account, backend returns `409 Conflict` (`ACCOUNT_EMAIL_CONFLICT`) with no silent merging and prompts Email OTP sign-in.
 3. **Option B (Email OTP — Registration & Login):** User enters email (and optional `displayName`) -> `POST /api/v1/auth/otp/request` (`202 Accepted` anti-enumeration) -> enters 6-digit OTP -> `POST /api/v1/auth/otp/verify` -> Spring Boot verifies HMAC-SHA-256 hash and returns RS256 Access JWT + opaque Refresh Token.
 4. Flutter stores tokens in `flutter_secure_storage` and calls `GET /api/v1/users/me`.
 
@@ -44,7 +44,7 @@ All API calls in these journeys match `docs/api/openapi.yaml`.
 ## Journey 5: User Tracks, Edits Draft, or Withdraws Pending Report
 1. User opens "My Reports" (`S-09`, `GET /api/v1/reports/mine`).
 2. Sees own reports with status badges (`draft`, `pending`, `approved`, `rejected`, `flagged`, `resolved`, `expired`, `withdrawn`).
-3. User taps a report -> calls `GET /api/v1/reports/{id}` to view details, attached media, and `statusHistory`.
+3. User taps a report -> calls `GET /api/v1/reports/{id}` (`ReportDetailResponse`) to view details, verified `media[]`, and `statusHistory[]` (no moderator-only fields).
 4. **If `draft`:** User may edit (`PATCH /api/v1/reports/{id}`), attach/confirm photos, submit (`POST /api/v1/reports/{id}/submit`), or delete (`DELETE /api/v1/reports/{id}` -> `204 Draft deleted`).
 5. **If `pending`:** Editing and draft deletion are **disabled/prohibited** (`409 Conflict` if attempted). User may explicitly withdraw the report via `POST /api/v1/reports/{id}/withdraw` (`RPT-09`), which transitions `pending` -> `withdrawn` and records `report_status_history`.
 6. **If `approved`, `rejected`, `resolved`, `expired`, or `withdrawn`:** Report is read-only; status and history remain visible to the owner.
