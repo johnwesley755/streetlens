@@ -1,22 +1,22 @@
-# StreetLens — Phase 2.3 & 2.3.2 Completion Report
+# StreetLens — Phase 2.3 & 2.3.3 Completion Report
 
 **Date:** 2027-01-01  
-**Baseline Commit:** `a4b854a503c4a44473c12b8da0c360d2387e842f`  
+**Baseline Commit:** `81058c8bd1657baafa2e70a2a21e6daafd2e659c`  
 **Status:** Phase 2.3 complete — awaiting product-owner approval. (Phase 3 remains blocked.)
 
-## 1. Phase 2.3.2 Closure Summary
-- **OpenAPI 3.0.3 (`docs/api/openapi.yaml`):** All 39 operations now include `summary`, `description`, `tags`, `x-required-roles` (on protected ops), `requestBody` (on POST/PATCH ops), typed `content` schemas, `401`/`403` responses, and `GEO-08` `sort` parameter.
-- **Web Admin (`docs/ux/WEB_ADMIN_SCREEN_SPECIFICATIONS.md`):** Added complete screen specifications for `apps/admin` (Login, Dashboard, Queues, Report Review, Collection Runs, Data Quality, Audit Logs, User Role Management).
-- **JWT Audience & Roadmap:** Unified JWT audience to `aud=streetlens-api` in `TECH_STACK_AND_AUTH_DECISIONS.md` and marked M1 as awaiting product-owner approval in `IMPLEMENTATION_ROADMAP.md`.
-- **Validator & Mutation Tests:** Upgraded `validate_docs.py` (13 checks) and `test_validate_docs.py` (2 unittest cases including mutation test for `GEO-08` `sort` parameter).
+## 1. Phase 2.3.3 Closure Summary
+- **OpenAPI 3.0.3 (`docs/api/openapi.yaml`):** Replaced generic `PaginatedResponse` with 5 typed pagination models (`PaginatedStreetsResponse`, `PaginatedReportsResponse`, `PaginatedModerationReportsResponse`, `PaginatedCollectionRunsResponse`, `PaginatedAuditLogsResponse`) and typed GeoJSON (`GeoJsonGeometry`, `GeoJsonProperties`, `GeoJsonFeature`, `GeoJsonFeatureCollection`).
+- **Authentication (`docs/architecture/AUTHENTICATION_AND_AUTHORIZATION.md`):** Removed `RS256/ES256`, `SHA-256/BCrypt`, and `aud=streetlens-mobile` contradictions; aligned to `RS256`, `HMAC-SHA-256`, and `aud=streetlens-api`.
+- **Guest Area Browsing (`GEO-08`):** Integrated `GET /api/v1/areas/{slug}/streets` into `REQUIREMENT_TRACEABILITY_MATRIX.md` and `MOBILE_SCREEN_SPECIFICATIONS.md` (`S-04` Explore).
+- **Validator & Mutation Tests:** Expanded `validate_docs.py` to 19 checks and `test_validate_docs.py` to 4 `unittest` cases (1 clean repo pass + 3 mutation tests).
 
 ## 2. Exact Commands & Actual Output
 ```powershell
 python tools\documentation-validation\validate_docs.py
 python -m unittest discover -s tools\documentation-validation -v
 ```
-- `validate_docs.py`: `Total checks: 13 | Failures: 0` (all 13 checks `[PASS]`).
-- `unittest`: `Ran 2 tests in 0.371s — OK` (verified both clean repo pass and mutation failure detection).
+- `validate_docs.py`: `Total checks: 19 | Failures: 0` (all 19 checks `[PASS]`).
+- `unittest`: `Ran 4 tests in 1.234s — OK` (verified clean repo pass and mutation detection for `ES256`, `GEO-08` `sort`, and missing traceability `GEO-08`).
 
 ## 3. External Verification & Blockers
 - **Neon PostgreSQL PostGIS:** Extension availability and tier limits remain `NEEDS VERIFICATION`.

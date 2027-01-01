@@ -2,7 +2,7 @@
 
 | Requirement ID | Requirement | Screen ID | API ID | Database Tables | Test ID | Milestone |
 |---|---|---|---|---|---|---|
-| GEO-001 | List OMR pilot areas | `S-04` (`/explore`) | `GEO-01`, `GEO-02` | `pilot_areas`, `data_quality_metrics` | `E2E-01` | M15 |
+| GEO-001 | List OMR pilot areas & browse area streets (no GPS) | `S-04` (`/explore`) | `GEO-01`, `GEO-02`, `GEO-08` | `pilot_areas`, `roads`, `data_quality_metrics` | `E2E-01` | M15 |
 | GEO-002 | Debounced street search | `S-05` (`/search`) | `GEO-03`, `GEO-04` | `roads`, `road_segments` | `SEC-08` | M15 |
 | MAP-001 | Interactive map & layers | `S-06` (`/map`) | `GEO-07` | `road_segments`, `crossings`, `user_reports` | `E2E-01` | M16 |
 | MAP-002 | Honest status badges & freshness | `S-07` (`/streets/:id`) | `GEO-05`, `GEO-06` | `pedestrian_segments`, `infrastructure_observations` | `AC-02` | M16 |

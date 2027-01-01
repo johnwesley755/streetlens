@@ -122,12 +122,32 @@ components:
         id: { type: string, format: uuid }
         crossingType: { type: string }
         tactilePaving: { type: string }
+    GeoJsonGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, enum: [Point, LineString, Polygon] }
+        coordinates: { type: array, items: { type: number } }
+    GeoJsonProperties:
+      type: object
+      required: [featureType, id]
+      properties:
+        featureType: { type: string, enum: [road_segment, pedestrian_segment, crossing, obstruction_report] }
+        id: { type: string, format: uuid }
+        status: { type: string }
+    GeoJsonFeature:
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type: { type: string, enum: [Feature] }
+        geometry: { $ref: '#/components/schemas/GeoJsonGeometry' }
+        properties: { $ref: '#/components/schemas/GeoJsonProperties' }
     GeoJsonFeatureCollection:
       type: object
       required: [type, features]
       properties:
         type: { type: string, enum: [FeatureCollection] }
-        features: { type: array, items: { type: object } }
+        features: { type: array, items: { $ref: '#/components/schemas/GeoJsonFeature' } }
     ReportCreateRequest:
       type: object
       required: [pilotAreaId, category, description, lat, lon]
@@ -205,11 +225,47 @@ components:
       required: [roles]
       properties:
         roles: { type: array, items: { type: string, enum: [user, moderator, admin] } }
-    PaginatedResponse:
+    PaginatedStreetsResponse:
       type: object
       required: [content, page, size, totalElements, totalPages]
       properties:
-        content: { type: array, items: { type: object } }
+        content: { type: array, items: { $ref: '#/components/schemas/StreetResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    PaginatedReportsResponse:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/ReportResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    PaginatedModerationReportsResponse:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/ModerationReportResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    PaginatedCollectionRunsResponse:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/CollectionRunResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    PaginatedAuditLogsResponse:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AuditLogResponse' } }
         page: { type: integer }
         size: { type: integer }
         totalElements: { type: integer }
@@ -379,7 +435,7 @@ paths:
         - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
         - { name: sort, in: query, schema: { type: string, default: 'name,asc', enum: ['name,asc', 'name,desc'] } }
       responses:
-        '200': { description: Paginated streets, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedResponse' } } } }
+        '200': { description: Paginated streets, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedStreetsResponse' } } } }
         '404': { description: Area not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /streets/search:
     get:
@@ -391,7 +447,7 @@ paths:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 2 } }
         - { name: areaSlug, in: query, schema: { type: string } }
       responses:
-        '200': { description: Search results, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedResponse' } } } }
+        '200': { description: Search results, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedStreetsResponse' } } } }
   /streets/nearby:
     get:
       operationId: geoNearbyStreets
@@ -457,7 +513,7 @@ paths:
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       responses:
-        '200': { description: Own reports, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedResponse' } } } }
+        '200': { description: Own reports, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedReportsResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /reports/{id}:
@@ -534,7 +590,7 @@ paths:
       security: [{ bearerAuth: [] }]
       x-required-roles: [moderator, admin]
       responses:
-        '200': { description: Queue, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedResponse' } } } }
+        '200': { description: Queue, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedModerationReportsResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /moderation/reports/{id}:
@@ -629,7 +685,7 @@ paths:
       security: [{ bearerAuth: [] }]
       x-required-roles: [admin]
       responses:
-        '200': { description: Collection runs, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedResponse' } } } }
+        '200': { description: Collection runs, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedCollectionRunsResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /admin/data-quality:
@@ -653,7 +709,7 @@ paths:
       security: [{ bearerAuth: [] }]
       x-required-roles: [admin]
       responses:
-        '200': { description: Audit logs, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedResponse' } } } }
+        '200': { description: Audit logs, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedAuditLogsResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /admin/users/{id}/roles:

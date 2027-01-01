@@ -4,13 +4,18 @@ import sys
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-OPENAPI_PATH = ROOT / "docs" / "api" / "openapi.yaml"
 
 REQUIRED_SKILLS = [
     "streetlens-core", "streetlens-springboot-backend", "streetlens-flutter-mobile",
     "streetlens-firebase-auth", "streetlens-jwt-security", "streetlens-neon-postgres",
     "streetlens-cloudinary", "streetlens-api-contract", "streetlens-geospatial-data",
     "streetlens-security-privacy", "streetlens-testing", "streetlens-admin-web",
+]
+
+TYPED_PAGINATION = [
+    "PaginatedStreetsResponse", "PaginatedReportsResponse",
+    "PaginatedModerationReportsResponse", "PaginatedCollectionRunsResponse",
+    "PaginatedAuditLogsResponse",
 ]
 
 def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
@@ -50,14 +55,28 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
                 if "401" not in resps or "403" not in resps:
                     missing_401_403.append(f"{method} {path}")
 
-    check("All 39+ operations have unique operationId", len(dup_ops) == 0 and len(op_ids) >= 39, f"count={len(op_ids)}, dups={dup_ops}")
+    check("All 39+ operations have unique operationId", len(dup_ops) == 0 and len(op_ids) >= 39, f"count={len(op_ids)}")
     check("All operations have summary, description, tags", len(missing_meta) == 0, str(missing_meta))
     check("Protected operations declare x-required-roles", len(missing_sec) == 0, str(missing_sec))
     check("Protected operations declare 401 and 403", len(missing_401_403) == 0, str(missing_401_403))
+    check("Typed pagination schemas present", all(s in schemas for s in TYPED_PAGINATION))
+    check("Typed GeoJSON schemas present", all(s in schemas for s in ["GeoJsonFeature", "GeoJsonGeometry", "GeoJsonProperties", "GeoJsonFeatureCollection"]))
 
     geo08 = paths.get("/areas/{slug}/streets", {}).get("get", {})
     geo08_params = [p.get("name") for p in geo08.get("parameters", [])]
     check("GEO-08 /areas/{slug}/streets has sort parameter", "sort" in geo08_params, str(geo08_params))
+
+    auth_txt = (root / "docs" / "architecture" / "AUTHENTICATION_AND_AUTHORIZATION.md").read_text(encoding="utf-8")
+    check("Auth uses RS256 without ES256 contradiction", "RS256" in auth_txt and "ES256" not in auth_txt)
+    check("Auth uses HMAC-SHA-256 without BCrypt contradiction", "HMAC-SHA-256" in auth_txt and "BCrypt" not in auth_txt)
+    check("Auth uses shared streetlens-api audience", "aud=streetlens-api" in auth_txt)
+
+    trace_txt = (root / "docs" / "product" / "REQUIREMENT_TRACEABILITY_MATRIX.md").read_text(encoding="utf-8")
+    check("Traceability includes GEO-08", "GEO-08" in trace_txt)
+
+    ux_txt = (root / "docs" / "ux" / "MOBILE_SCREEN_SPECIFICATIONS.md").read_text(encoding="utf-8")
+    check("Mobile UX integrates GEO-08", "GEO-08" in ux_txt)
+    check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md exists", (root / "docs" / "ux" / "WEB_ADMIN_SCREEN_SPECIFICATIONS.md").exists())
 
     skills = [p.parent.name for p in (root / ".agent" / "skills").glob("*/SKILL.md")]
     check("All 12 required authoritative skills present", all(s in skills for s in REQUIRED_SKILLS))
@@ -71,12 +90,6 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
 
     env_txt = (root / "docs" / "implementation" / "ENVIRONMENT_SETUP.md").read_text(encoding="utf-8")
     check("ENVIRONMENT_SETUP does not instruct Supabase", "Supabase" not in env_txt)
-
-    web_admin_spec = root / "docs" / "ux" / "WEB_ADMIN_SCREEN_SPECIFICATIONS.md"
-    check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md exists", web_admin_spec.exists())
-
-    tech_txt = (root / "docs" / "architecture" / "TECH_STACK_AND_AUTH_DECISIONS.md").read_text(encoding="utf-8")
-    check("JWT audience is streetlens-api", "aud=streetlens-api" in tech_txt)
 
     print(f"\nTotal checks: {checks} | Failures: {len(failures)}")
     return checks, failures

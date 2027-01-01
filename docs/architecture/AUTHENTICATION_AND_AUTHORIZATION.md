@@ -3,8 +3,8 @@
 ## 1. Five Distinct Credentials
 1. **Google OAuth Credentials:** Managed by Google/Firebase SDK on device; never sent to StreetLens API.
 2. **Firebase ID Token:** Signed JWT from Firebase Auth proving Google Sign-In identity. Sent *once* to `POST /api/v1/auth/firebase-exchange`.
-3. **Email OTP:** 6-digit `SecureRandom` code, 10-min TTL, max 5 attempts, 60s resend cooldown, stored as SHA-256/BCrypt hash in `email_otp_challenges`. Sent *only* to `POST /api/v1/auth/otp/verify`.
-4. **Application Access JWT:** RS256/ES256 JWT issued by Spring Boot (`iss=streetlens-api`, `aud=streetlens-mobile`, `sub=user_profiles.id`, 15m TTL, `roles` claim). Sent on all protected APIs via `Authorization: Bearer <ACCESS_TOKEN>`.
+3. **Email OTP:** 6-digit `SecureRandom` code, 10-min TTL, max 5 attempts, 60s resend cooldown, stored as keyed **HMAC-SHA-256** (`OTP_HMAC_SECRET`) with constant-time verification in `email_otp_challenges`. Sent *only* to `POST /api/v1/auth/otp/verify`.
+4. **Application Access JWT:** **RS256** (RSA 2048-bit) JWT issued by Spring Boot (`iss=streetlens-api`, `aud=streetlens-api`, `sub=user_profiles.id`, `jti`, 15m TTL). PostgreSQL `user_roles` is the sole authorization authority. Sent on all protected APIs via `Authorization: Bearer <ACCESS_TOKEN>`.
 5. **Refresh Token:** 256-bit opaque random token, stored as SHA-256 hash in `refresh_tokens` with `family_id` for rotation and reuse detection (30d TTL).
 
 ## 2. Anti-Enumeration & Account Linking

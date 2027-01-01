@@ -22,14 +22,14 @@ Every MVP screen is specified below with route, roles, layout, APIs, states, and
 ## S-04: Home / Explore (`/explore`)
 - **Roles:** Guest, User
 - **Layout:** Top Search Bar -> Pilot Area Chips (Perungudi, Kandhanchavadi, Thoraipakkam, Sholinganallur, Navalur) -> Area Coverage Card -> Nearby Streets List.
-- **APIs:** `GET /api/v1/areas`, `GET /api/v1/areas/:slug`, `GET /api/v1/streets/nearby`.
+- **APIs:** `GET /api/v1/areas`, `GET /api/v1/areas/:slug`, `GET /api/v1/areas/:slug/streets` (`GEO-08`, no GPS required).
 - **Data Mapping:**
 
 | Component | API Field | Endpoint | Database Source | Fallback |
 |---|---|---|---|---|
 | Area Chips | `name`, `slug` | `GET /api/v1/areas` | `pilot_areas` | Cached 5 OMR areas |
 | Coverage Card | `mappedFootpathPercentage` | `GET /api/v1/areas/:slug` | `data_quality_metrics` | `"Data pending"` |
-| Nearby List | `name`, `footpathStatus` | `GET /api/v1/streets/nearby` | `roads`, `road_segments` | `"Enable GPS or select area"` |
+| Area Streets List | `name`, `highwayType` | `GET /api/v1/areas/:slug/streets` | `roads` | `"No mapped streets yet"` |
 
 ## S-05: Search (`/search`)
 - **Roles:** Guest, User
