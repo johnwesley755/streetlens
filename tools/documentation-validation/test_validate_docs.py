@@ -328,8 +328,8 @@ class TestDocumentationValidator(unittest.TestCase):
             self.assertTrue(any("pilot_area_polygon" in f for f in failures))
 
     def test_deterministic_polygon_vs_perimeter_clipping_example(self):
-        # Use geometry instance .intersection() for Shapely 1.8+/2.x compatibility
-        # (top-level shapely.intersection() requires Shapely 2.x).
+        # Use geometry instance .intersection() methods rather than top-level shapely.intersection().
+        # Tested with shapely 2.0.6 (clean venv) and shapely 2.1.2 on Python 3.13.5.
         from shapely.geometry import LineString, MultiLineString, MultiPoint, Point, Polygon
 
         pilot_area_polygon = Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])

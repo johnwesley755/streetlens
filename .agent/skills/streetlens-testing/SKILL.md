@@ -22,7 +22,7 @@ Prevent regressions and unverified "trust me" claims by enforcing real automated
 - `docs/product/ACCEPTANCE_CRITERIA.md`
 
 ## Technology & Architecture Rules
-- **Documentation validation (active now):** Python `validate_docs.py` + `unittest` mutation suite (zero application dependencies; requires only `PyYAML` and `shapely` per `tools/documentation-validation/requirements.txt`, Python 3.9+ / repo baseline 3.11+). The geometry test uses instance `.intersection()` methods rather than Shapely 2.x-only `shapely.intersection()` for Shapely 1.8+/2.x compatibility.
+- **Documentation validation (active now):** Python `validate_docs.py` + `unittest` mutation suite (zero application dependencies; requires Python 3.11+ repo baseline / 3.9+ syntax, `PyYAML>=6.0.2`, and `shapely>=2.0.6` per `tools/documentation-validation/requirements.txt`). The geometry test uses instance `.intersection()` methods (tested on `shapely 2.0.6` and `2.1.2` with Python `3.13.5`; older versions such as Shapely 1.8.x are untested).
 - **Future app test suites (post-approval only):**
   - Backend: JUnit 5, Spring Boot Test, MockMvc, Testcontainers/Neon test DB.
   - Mobile: `flutter test` (unit, widget, Riverpod, GoRouter, Dio interceptor).
@@ -32,7 +32,7 @@ Prevent regressions and unverified "trust me" claims by enforcing real automated
 ## Workflow
 1. Identify the scope (documentation vs post-approval code).
 2. Run the exact applicable commands in Windows PowerShell:
-   - Docs: `python tools\documentation-validation\validate_docs.py` and `python -m unittest discover -s tools\documentation-validation -v`
+   - Docs: `python -m pip install -r tools/documentation-validation/requirements.txt`, then `python tools/documentation-validation/validate_docs.py` and `python -m unittest discover -s tools/documentation-validation -v`
    - Backend (post-approval): `cd apps\backend; .\mvnw.cmd test`
    - Mobile (post-approval): `cd apps\mobile; flutter test`
    - Admin (post-approval): `cd apps\admin; npm test`

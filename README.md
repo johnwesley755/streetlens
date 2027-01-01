@@ -23,9 +23,9 @@ Mobile-first street intelligence and pedestrian exploration platform for OMR (Ol
 - [Implementation Roadmap](docs/implementation/IMPLEMENTATION_ROADMAP.md) | [Command Reference](docs/implementation/COMMAND_REFERENCE.md) | [Environment Setup](docs/implementation/ENVIRONMENT_SETUP.md) | [Agent Skill Index](docs/architecture/AGENT_SKILL_INDEX.md)
 
 ## Documentation Validation
-Requires Python 3.9+ (repository baseline: Python 3.11+) and the two packages in [tools/documentation-validation/requirements.txt](tools/documentation-validation/requirements.txt):
-- `PyYAML` — required by `validate_docs.py` (parses OpenAPI, database schema YAML, and skill frontmatter)
-- `shapely` — required by the geometry clipping test in `test_validate_docs.py` (uses geometry instance `.intersection()` methods for Shapely 1.8+/2.x compatibility; verified on `shapely 2.1.2`)
+Requires Python 3.11+ (repository baseline; `validate_docs.py` uses Python 3.9+ syntax) and the two packages in [tools/documentation-validation/requirements.txt](tools/documentation-validation/requirements.txt):
+- `PyYAML>=6.0.2` — required by `validate_docs.py` (parses OpenAPI, database schema YAML, and skill frontmatter)
+- `shapely>=2.0.6` — required by the geometry clipping test in `test_validate_docs.py` (uses geometry instance `.intersection()` methods; tested on `shapely 2.0.6` in a clean venv and `shapely 2.1.2` on Python `3.13.5`)
 
 ```powershell
 python -m pip install -r tools/documentation-validation/requirements.txt
