@@ -40,7 +40,7 @@
 ## 5. Reports (Authenticated; Ownership Enforced)
 - `RPT-01` `POST /api/v1/reports` | Body: `ReportCreateRequest` -> `201` `ReportResponse` (`status: draft`), `401`, `403`
 - `RPT-02` `GET /api/v1/reports/mine` -> `200` `PaginatedReportsResponse`, `401`, `403`
-- `RPT-03` `GET /api/v1/reports/{id}` -> `200` `ReportDetailResponse` (owner-facing detail with `media[]` and `statusHistory[]`, no moderator-only fields), `401`, `403`, `404`
+- `RPT-03` `GET /api/v1/reports/{id}` -> `200` `ReportDetailResponse` (**report owner only**; moderators/admins must use `GET /api/v1/moderation/reports/{id}`), `401`, `403`, `404`
 - `RPT-04` `PATCH /api/v1/reports/{id}` | Body: `ReportUpdateRequest` (`draft` only; `pending` cannot be edited) -> `200` `ReportResponse`, `400`, `401`, `403`, `404`, `409`
 - `RPT-05` `DELETE /api/v1/reports/{id}` (`draft` only; permanently deletes draft — NOT withdrawal) -> `204` (`Draft deleted`), `401`, `403`, `404`, `409`
 - `RPT-06` `POST /api/v1/reports/{id}/media/sign` (`draft` only, max 3 photos) -> `200` `ReportMediaSignResponse`, `400`, `401`, `403`, `409`

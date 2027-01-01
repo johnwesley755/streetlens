@@ -41,6 +41,6 @@ Freshness State is calculated **only** from `observed_at` relative to current UT
 
 ## 4. Conflict & Honesty Rules
 - When two sources disagree on an infrastructure attribute, store both immutable rows in `infrastructure_observations` and set the segment's reconciled status to `conflicting` rather than silently overwriting.
-- **Wheelchair `limited`:** `wheelchair=limited` is preserved honestly in `wheelchair_access` (`yes | limited | no | unknown | not_mapped`). It is **never** mapped to `conflicting`, which is reserved strictly for contradictory observations from multiple sources.
+- **Wheelchair Normalization:** `wheelchair=yes` -> `wheelchair_access='yes'`, `accessibility_status='present'`; `wheelchair=limited` -> `wheelchair_access='limited'`, `accessibility_status='unknown'` (never `conflicting`); `wheelchair=no` -> `wheelchair_access='no'`, `accessibility_status='absent'`; missing tag -> `wheelchair_access='not_mapped'`, `accessibility_status='not_mapped'`. `conflicting` is reserved strictly for contradictory observations from multiple sources.
 - Never infer pedestrian crowding from vehicle traffic.
 - Never claim guaranteed wheelchair accessibility from incomplete OSM tags.

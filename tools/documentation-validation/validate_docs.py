@@ -127,8 +127,12 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("Typed pagination schemas present", all(s in schemas for s in TYPED_PAGINATION))
     check("Typed GeoJSON schemas present", all(s in schemas for s in ["GeoJsonPosition", "GeoJsonPoint", "GeoJsonLineString", "GeoJsonPolygon", "GeoJsonFeature", "GeoJsonFeatureCollection"]))
     # Owner-facing ReportDetailResponse vs ModerationReportResponse
-    rpt_get_ref = paths.get("/reports/{id}", {}).get("get", {}).get("responses", {}).get("200", {}).get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "")
+    rpt_get_op = paths.get("/reports/{id}", {}).get("get", {})
+    rpt_get_ref = rpt_get_op.get("responses", {}).get("200", {}).get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "")
     check("GET /reports/{id} returns ReportDetailResponse", rpt_get_ref.endswith("/ReportDetailResponse"), rpt_get_ref)
+    check("GET /reports/{id} is strictly owner-only (x-owner-only: true)", rpt_get_op.get("x-owner-only") is True)
+    mod_get_roles = paths.get("/moderation/reports/{id}", {}).get("get", {}).get("x-required-roles", [])
+    check("GET /moderation/reports/{id} restricted to moderator/admin", mod_get_roles == ["moderator", "admin"], str(mod_get_roles))
     rd_allof = schemas.get("ReportDetailResponse", {}).get("allOf", [{}, {}])
     rd_obj = rd_allof[1] if len(rd_allof) > 1 else {}
     rd_props = rd_obj.get("properties", {})
@@ -225,7 +229,14 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     db_cat_check = db_tables.get("user_reports", {}).get("columns", {}).get("category", {}).get("check", "")
     check("ReportCategory enum matches DB user_reports.category CHECK", len(api_cats) == 7 and all(f"'{c}'" in db_cat_check for c in api_cats), str(api_cats))
 
-    # Idempotency keys & timestamp separation in DB YAML
+    # Idempotency keys, is_active across all 4 OSM tables, unique OSM IDs & timestamp separation
+    check("All 4 OSM tables (roads, road_segments, pedestrian_segments, crossings) have is_active",
+          all("is_active" in db_tables.get(t, {}).get("columns", {}) for t in ["roads", "road_segments", "pedestrian_segments", "crossings"]))
+    check("Unique OSM identifiers (roads.osm_way_id, crossings.osm_node_id)",
+          db_tables.get("roads", {}).get("columns", {}).get("osm_way_id", {}).get("unique") is True and
+          db_tables.get("crossings", {}).get("columns", {}).get("osm_node_id", {}).get("unique") is True)
+    check("road_segments.wheelchair_access defaults to not_mapped",
+          db_tables.get("road_segments", {}).get("columns", {}).get("wheelchair_access", {}).get("default") == "'not_mapped'")
     check("DB YAML defines deterministic segment keys and source_modified_at",
           "source_segment_key" in db_tables.get("road_segments", {}).get("columns", {}) and
           "source_ped_key" in db_tables.get("pedestrian_segments", {}).get("columns", {}) and
@@ -235,7 +246,7 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("DB YAML user_reports status CHECK includes all 8 states", all(f"'{s}'" in ur_check for s in REPORT_STATES), ur_check)
 
     db_md = (root / "docs" / "architecture" / "DATABASE_DESIGN.md").read_text(encoding="utf-8")
-    check("DATABASE_DESIGN.md includes ER diagram and withdrawn status", "erDiagram" in db_md and "'withdrawn'" in db_md and "'draft'" in db_md)
+    check("DATABASE_DESIGN.md includes ER diagram, withdrawn status, and is_active filtering", "erDiagram" in db_md and "'withdrawn'" in db_md and "'draft'" in db_md and "is_active = true" in db_md)
 
     # --- Auth & Security Consistency (ALL authoritative auth docs) ---
     auth_md = (root / "docs" / "architecture" / "AUTHENTICATION_AND_AUTHORIZATION.md").read_text(encoding="utf-8")
@@ -281,8 +292,10 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("Mobile UX S-07/S-08/S-09 match OpenAPI & lifecycle", "approvedReports[]" in ux_txt and "ReportDetailResponse" in ux_txt and "wheelchairAccess" in ux_txt and "sourceModifiedAt" in ux_txt and "/reports/{id}/submit" in ux_txt and "/reports/{id}/withdraw" in ux_txt and "GEO-08" in ux_txt)
     check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md has full screen specs (11 screens)", all(k in admin_ux_txt for k in ["Admin Login", "Moderator Dashboard", "Pending Report Queue", "Report Review", "Media Preview", "Collection Run History", "Data Quality Dashboard", "Audit Log Browser", "User Role Management"]))
     check("DATA_QUALITY_RULES separates evidence & freshness with 90/180 thresholds", "90 days" in dq_txt and "180 days" in dq_txt and "Freshness State" in dq_txt and "source_modified_at" in dq_txt and "outdated" not in dq_txt.lower())
-    check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags, sidewalk:left/right, and idempotency keys", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "sidewalk:left", "sidewalk:right", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline", "source_segment_key", "source_ped_key"]))
-    check("DATA_COLLECTION_SPECIFICATION does not map wheelchair=limited to conflicting", "limited` -> `conflicting`" not in dc_txt)
+    check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags, sidewalk:left/right, and idempotency keys", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "sidewalk:left", "sidewalk:right", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline", "source_segment_key", "source_ped_key", "geom_hash12"]))
+    check("DATA_COLLECTION_SPECIFICATION requires complete snapshot before deactivation", "complete, successfully validated snapshot" in dc_txt and "Overpass timeout" in dc_txt and "HTTP `429`" in dc_txt)
+    check("DATA_COLLECTION_SPECIFICATION normalizes wheelchair=limited to unknown (not conflicting)", "limited` -> `wheelchair_access='limited'`, `accessibility_status='unknown'`" in dc_txt and "limited` -> `conflicting`" not in dc_txt)
+    check("Auth permission matrix marks GET /reports/{id} owner-only for moderators/admins", "Owner only (use `MOD-02` for review)" in auth_md)
 
     # --- Legacy Architecture Prohibition ---
     active_stack_docs = [

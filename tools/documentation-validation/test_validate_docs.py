@@ -171,5 +171,44 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("ACCOUNT_EMAIL_CONFLICT" in f for f in failures))
 
+    def test_detects_missing_is_active_on_roads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "highway_type: { type: varchar(64), nullable: false }\n      geometry: { type: \"geometry(LineString, 4326)\", nullable: false, srid: 4326 }\n      is_active: { type: boolean, nullable: false, default: true }",
+                         "highway_type: { type: varchar(64), nullable: false }\n      geometry: { type: \"geometry(LineString, 4326)\", nullable: false, srid: 4326 }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("All 4 OSM tables" in f for f in failures))
+
+    def test_detects_missing_is_active_on_crossings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "kerb: { type: varchar(32), nullable: false, default: \"'unknown'\" }\n      geometry: { type: \"geometry(Point, 4326)\", nullable: false, srid: 4326 }\n      is_active: { type: boolean, nullable: false, default: true }",
+                         "kerb: { type: varchar(32), nullable: false, default: \"'unknown'\" }\n      geometry: { type: \"geometry(Point, 4326)\", nullable: false, srid: 4326 }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("All 4 OSM tables" in f for f in failures))
+
+    def test_detects_missing_complete_snapshot_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_COLLECTION_SPECIFICATION.md", "complete, successfully validated snapshot", "partial snapshot")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("complete snapshot" in f for f in failures))
+
+    def test_detects_missing_owner_only_report_detail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml", "x-owner-only: true", "x-owner-only: false")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("x-owner-only" in f for f in failures))
+
+    def test_detects_wrong_wheelchair_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml", "wheelchair_access: { type: varchar(24), nullable: false, default: \"'not_mapped'\"", "wheelchair_access: { type: varchar(24), nullable: false, default: \"'unknown'\"")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("wheelchair_access" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()

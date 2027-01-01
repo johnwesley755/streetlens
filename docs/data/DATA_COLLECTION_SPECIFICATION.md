@@ -26,7 +26,7 @@
 | `kerb` | `pedestrian_segments.kerb_type` / `crossings.kerb` | `flush`/`lowered`/`raised` | `unknown` | Usually node-level only |
 | `tactile_paving` | `tactile_paving` | `yes` -> `present`; `no` -> `absent` | `unknown` | Incomplete coverage |
 | `lit` | `pedestrian_segments.lit` | `yes` -> `present`; `no` -> `absent` | `unknown` | Working status unknown |
-| `wheelchair` | `road_segments.wheelchair_access` & `accessibility_status` | Preserve `yes`/`no`/`limited` honestly in `wheelchair_access` (`limited` is **not** `conflicting`; keep `conflicting` strictly for contradictory multi-source evidence). Map `accessibility_status`: `yes`->`present`, `no`->`absent`, `limited`/missing->`unknown` or `not_mapped`. | `not_mapped` / `unknown` | Never guarantee accessibility |
+| `wheelchair` | `road_segments.wheelchair_access` & `accessibility_status` | `yes` -> `wheelchair_access='yes'`, `accessibility_status='present'`; `limited` -> `wheelchair_access='limited'`, `accessibility_status='unknown'` (**never** `conflicting`); `no` -> `wheelchair_access='no'`, `accessibility_status='absent'`; missing -> `wheelchair_access='not_mapped'`, `accessibility_status='not_mapped'`. | `not_mapped` | Never guarantee accessibility |
 | `crossing` | `crossings.crossing_type` | `traffic_signals`/`zebra`/`unmarked`/`island` | `unknown` | Signal timing unknown |
 | `smoothness` | `infrastructure_observations` | Lowercase string | Skip (not fabricated) | Subjective |
 | `incline` | `infrastructure_observations` | Raw string | Skip (not fabricated) | Rarely mapped |
@@ -37,12 +37,15 @@
 7. **Road Segmentation:** Split long OSM ways at intersections or attribute-change points; compute `length_meters` on a geodesic/projected calculation (`::geography` or UTM Zone 44N `EPSG:32644`).
 8. **Pedestrian Segment & Sidewalk Side Interpretation:** Extract `side` (`left`, `right`, `both`, `unknown`) from `sidewalk` / `sidewalk:left` / `sidewalk:right` tags and associate with the parent `road_segment_id`.
 9. **Crossing Extraction:** Extract `highway=crossing` nodes as `Point` (`EPSG:4326`), snapping `road_segment_id` to the nearest segment within 15m (leave `NULL` if none).
-10. **Deduplication & Deterministic Idempotency Strategy:**
-    - `roads`: `UNIQUE osm_way_id` (`INSERT ... ON CONFLICT (osm_way_id) DO UPDATE`).
-    - `crossings`: `UNIQUE osm_node_id` (`INSERT ... ON CONFLICT (osm_node_id) DO UPDATE`).
-    - `road_segments`: Deterministic `source_segment_key = "osm:{osm_way_id}:seg:{start_node_id}-{end_node_id}"` (`UNIQUE`). Repeated imports upsert in place with zero duplicate child rows; changed geometry updates geometry & length for matching key; previously active segments no longer produced by the parent way are marked `is_active = false` (not hard-deleted, preserving `user_reports.road_segment_id` FKs).
-    - `pedestrian_segments`: Deterministic `source_ped_key = "{source_segment_key}:ped:{side}"` (`UNIQUE`). Missing sides from re-import are marked `is_active = false`.
-11. **Incremental Synchronization & Transaction Boundaries:** Wrap each pilot area's upserts + `is_active = false` reconciliation + `data_quality_metrics` calculation inside a single PostgreSQL transaction so partial failures roll back cleanly per area without corrupting already-committed areas.
+10. **Deduplication & Deterministic Segment Identity:**
+    - `roads`: `UNIQUE osm_way_id` (`INSERT ... ON CONFLICT (osm_way_id) DO UPDATE`, sets `is_active = true`).
+    - `crossings`: `UNIQUE osm_node_id` (`INSERT ... ON CONFLICT (osm_node_id) DO UPDATE`, sets `is_active = true`).
+    - `road_segments`: Deterministic `source_segment_key = "osm:{osm_way_id}:seg:{geom_hash12}"`, where `geom_hash12` is the first 12 hex characters of the SHA-256 hash of the segment's canonicalized WGS84 coordinate sequence rounded to 6 decimal places (reversing vertex order so `min(start, end)` always comes first, handling both OSM node splits, attribute-change splits without OSM node IDs, and reversed source geometry direction).
+    - `pedestrian_segments`: Deterministic `source_ped_key = "{source_segment_key}:ped:{side}"` (`UNIQUE`).
+11. **Safe Soft-Deactivation & Complete-Snapshot Rule (Never Deactivate on Partial/Failed Runs):**
+    - All 4 OSM baseline tables (`roads`, `road_segments`, `pedestrian_segments`, `crossings`) carry `is_active` (`boolean`, default `true`). Public map/API queries filter `is_active = true`.
+    - **Never** deactivate existing records after an Overpass timeout, HTTP `429`, HTTP `5xx`, partial response, or incomplete pilot-area collection.
+    - Only after a **complete, successfully validated snapshot** for a pilot area is parsed and upserted within that area's single PostgreSQL transaction, mark vanished `roads`, `road_segments`, `pedestrian_segments`, and `crossings` in that area as `is_active = false` (never hard-delete, preserving `user_reports` FK references).
 12. **User Report Isolation:** Pipeline **never** modifies or deletes rows in `user_reports`, `report_media`, `report_status_history`, or `moderation_actions`.
 13. **Partial Failure Recovery & Run Tracking:** Insert `collection_runs` (`status='running'`) at start. If 1 of 5 areas fails, commit successful areas and finish run with `status='partial'` and `error_summary`. Compute `data_quality_metrics` after each area commit.
 14. **Provenance, Timestamp Distinction & ODbL Attribution:** Every `infrastructure_observations` row links to `data_sources` (`OpenStreetMap`) and strictly separates:

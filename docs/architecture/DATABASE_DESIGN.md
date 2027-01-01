@@ -49,10 +49,10 @@ Exact column types, nullability, defaults, PKs, FKs, `ON DELETE` rules, unique/c
 
 ### Geographic Baseline (Independent of User Reports)
 6. **`pilot_areas`** — `boundary geometry(MultiPolygon, 4326)` with `GIST` index.
-7. **`roads`** — `osm_way_id` UNIQUE, `pilot_area_id` -> `pilot_areas.id` (`ON DELETE RESTRICT`), `geometry geometry(LineString, 4326)` with `GIST` index.
-8. **`road_segments`** — Latest reconciled segment state with deterministic `source_segment_key` (`UNIQUE`, for idempotent re-imports) and `is_active` flag. `footpath_status` and `accessibility_status` CHECK IN `('present','absent','unknown','not_mapped','conflicting')` (never `'outdated'`). `wheelchair_access` CHECK IN `('yes','limited','no','unknown','not_mapped')` preserves OSM `wheelchair=limited` honestly without conflating it with `conflicting`. `geometry geometry(LineString, 4326)` with `GIST` index.
-9. **`pedestrian_segments`** — Deterministic `source_ped_key` (`UNIQUE`), `is_active`, `side` IN `('left','right','both','unknown')`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`, `geometry geometry(LineString, 4326)` with `GIST` index.
-10. **`crossings`** — `osm_node_id` UNIQUE, `road_segment_id` -> `road_segments.id` (`ON DELETE SET NULL`), `crossing_type`, `tactile_paving`, `kerb`, `geometry geometry(Point, 4326)` with `GIST` index.
+7. **`roads`** — `osm_way_id` UNIQUE, `is_active` (`boolean`, default `true`; soft-deactivated only after a complete, validated area snapshot), `pilot_area_id` -> `pilot_areas.id` (`ON DELETE RESTRICT`), `geometry geometry(LineString, 4326)` with `GIST` index.
+8. **`road_segments`** — Latest reconciled segment state with deterministic `source_segment_key` (`UNIQUE`, canonicalized geometry/endpoint hash so splits without OSM node IDs and reversed geometries stay stable) and `is_active` flag. `footpath_status` and `accessibility_status` CHECK IN `('present','absent','unknown','not_mapped','conflicting')` (never `'outdated'`). `wheelchair_access` DEFAULT `'not_mapped'` CHECK IN `('yes','limited','no','unknown','not_mapped')` preserves OSM `wheelchair=limited` honestly (`accessibility_status = 'unknown'`; never `conflicting`). `geometry geometry(LineString, 4326)` with `GIST` index.
+9. **`pedestrian_segments`** — Deterministic `source_ped_key` (`{source_segment_key}:ped:{side}`, `UNIQUE`), `is_active`, `side` IN `('left','right','both','unknown')`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`, `geometry geometry(LineString, 4326)` with `GIST` index.
+10. **`crossings`** — `osm_node_id` UNIQUE, `is_active` (`boolean`, default `true`), `road_segment_id` -> `road_segments.id` (`ON DELETE SET NULL`), `crossing_type`, `tactile_paving`, `kerb`, `geometry geometry(Point, 4326)` with `GIST` index.
 11. **`infrastructure_observations`** — **Immutable historical observations** storing `source_id`, `attribute`, `value`, optional `raw_tags` (`jsonb`), `source_modified_at` (OSM element modification timestamp — NOT proof of physical field inspection), nullable `observed_at` (actual field observation timestamp when independently available), and `retrieved_at` (StreetLens fetch timestamp).
 
 ### Community Reporting & Moderation
@@ -73,6 +73,7 @@ Exact column types, nullability, defaults, PKs, FKs, `ON DELETE` rules, unique/c
 - **Distance queries (meters):** Cast to `::geography` (e.g., `ST_DWithin(location::geography, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, 50)` for the 50m duplicate-report check).
 - **Map viewport bounding box:** `ST_Intersects(geometry, ST_MakeEnvelope(:minLon, :minLat, :maxLon, :maxLat, 4326))` (uses `GIST` indexes).
 - **Geometry validity:** All ingested geometries must pass `ST_IsValid(geometry)` before insert/update.
+- **Public query filtering:** Public geography and map endpoints (`GEO-01`..`GEO-08`) filter `is_active = true` on `roads`, `road_segments`, `pedestrian_segments`, and `crossings` so soft-deactivated OSM records stay hidden from the map while preserving historical `user_reports` FK references.
 
 ---
 

@@ -70,7 +70,7 @@ PostgreSQL `user_roles` is the **sole source of authorization authority**. Sprin
 | Profile (`GET/PATCH/DELETE /users/me`) | `401` | Own only | Own only | Own only |
 | Create draft report (`POST /reports`) | `401` | Allow | Allow | Allow |
 | Own reports list (`GET /reports/mine`) | `401` | Own only | Own only | Own only |
-| Read report (`GET /reports/{id}`) | `401` | Owner only (`403` otherwise) | Allow | Allow |
+| Read own report (`GET /reports/{id}`) | `401` | Owner only (`403` otherwise) | Owner only (use `MOD-02` for review) | Owner only (use `MOD-02` for review) |
 | Edit/delete draft (`PATCH/DELETE /reports/{id}`) | `401` | Owner + `draft` only (`403`/`409`) | Owner + `draft` only | Owner + `draft` only |
 | Withdraw pending (`POST /reports/{id}/withdraw`) | `401` | Owner + `pending` only (`403`/`409`) | Owner + `pending` only | Owner + `pending` only |
 | Sign/confirm media & submit draft (`RPT-06`..`RPT-08`) | `401` | Owner + `draft` only (`403`/`409`) | Owner + `draft` only | Owner + `draft` only |

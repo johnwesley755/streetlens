@@ -8,7 +8,7 @@
 | ID | Method | Path | Query / Request Schema | Response Schema | Valid Source States | Status Codes |
 |---|---|---|---|---|---|---|
 | `MOD-01` | `GET` | `/api/v1/moderation/reports` | `?status=pending&page=0&size=20` | `PaginatedModerationReportsResponse` | N/A | `200`, `401`, `403` |
-| `MOD-02` | `GET` | `/api/v1/moderation/reports/{id}` | Path `id` (uuid) | `ModerationReportResponse` | Any non-draft | `200`, `401`, `403` |
+| `MOD-02` | `GET` | `/api/v1/moderation/reports/{id}` | Path `id` (uuid) | `ModerationReportResponse` (exclusive moderator/admin review endpoint; owners use `GET /reports/{id}`) | Any non-draft | `200`, `401`, `403` |
 | `MOD-03` | `POST` | `/api/v1/moderation/reports/{id}/approve` | `ModerationActionRequest` (optional `comment`) | `ReportResponse` | `pending`, `flagged` | `200`, `401`, `403`, `409` |
 | `MOD-04` | `POST` | `/api/v1/moderation/reports/{id}/reject` | `RejectReportRequest` (required `reason`, 5..300) | `ReportResponse` | `pending`, `flagged` | `200`, `400`, `401`, `403`, `409` |
 | `MOD-05` | `POST` | `/api/v1/moderation/reports/{id}/flag` | `FlagReportRequest` (required `reason`, 5..300) | `ReportResponse` | `pending` | `200`, `400`, `401`, `403`, `409` |

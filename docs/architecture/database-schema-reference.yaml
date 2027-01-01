@@ -94,6 +94,7 @@ tables:
       name: { type: varchar(255), nullable: true }
       highway_type: { type: varchar(64), nullable: false }
       geometry: { type: "geometry(LineString, 4326)", nullable: false, srid: 4326 }
+      is_active: { type: boolean, nullable: false, default: true }
       last_synced_at: { type: timestamptz, nullable: false }
     indexes:
       - { name: idx_roads_pilot_area_name, columns: [pilot_area_id, name], type: btree }
@@ -110,7 +111,7 @@ tables:
       length_meters: { type: "numeric(10,2)", nullable: false, check: "length_meters >= 0" }
       footpath_status: { type: varchar(32), nullable: false, default: "'unknown'", check: "footpath_status IN ('present','absent','unknown','not_mapped','conflicting')" }
       accessibility_status: { type: varchar(32), nullable: false, default: "'unknown'", check: "accessibility_status IN ('present','absent','unknown','not_mapped','conflicting')" }
-      wheelchair_access: { type: varchar(24), nullable: false, default: "'unknown'", check: "wheelchair_access IN ('yes','limited','no','unknown','not_mapped')" }
+      wheelchair_access: { type: varchar(24), nullable: false, default: "'not_mapped'", check: "wheelchair_access IN ('yes','limited','no','unknown','not_mapped')" }
       is_active: { type: boolean, nullable: false, default: true }
       last_updated_at: { type: timestamptz, nullable: false }
     indexes:
@@ -147,6 +148,7 @@ tables:
       tactile_paving: { type: varchar(24), nullable: false, default: "'unknown'", check: "tactile_paving IN ('present','absent','unknown','not_mapped','conflicting')" }
       kerb: { type: varchar(32), nullable: false, default: "'unknown'" }
       geometry: { type: "geometry(Point, 4326)", nullable: false, srid: 4326 }
+      is_active: { type: boolean, nullable: false, default: true }
     indexes:
       - { name: idx_crossings_road_segment, columns: [road_segment_id], type: btree }
       - { name: idx_crossings_geometry_gist, columns: [geometry], type: gist }

@@ -19,4 +19,4 @@
 7. *(Optional withdrawal while pending)* `POST /api/v1/reports/{id}/withdraw` -> transitions `pending` -> `withdrawn`, appends `report_status_history`.
 
 ## 5. Independent OSM Baseline Data Flow
-`Python Pipeline (OSMnx + Overpass + GeoPandas + Shapely + Psycopg)` -> validates `EPSG:4326` geometries -> idempotent upsert into `pilot_areas`, `roads`, `road_segments`, `pedestrian_segments`, `crossings`, `infrastructure_observations` -> records `collection_runs` + `data_quality_metrics` (never overwrites `user_reports`).
+`Python Pipeline (OSMnx + Overpass + GeoPandas + Shapely + Psycopg)` -> validates `EPSG:4326` geometries -> idempotent upsert using deterministic `source_segment_key`/`source_ped_key` into `pilot_areas`, `roads`, `road_segments`, `pedestrian_segments`, `crossings`, `infrastructure_observations` -> soft-deactivates vanished records (`is_active = false`) **only after a complete, validated area snapshot** (never on timeout/`429`/`5xx`/partial response) -> records `collection_runs` + `data_quality_metrics` (never overwrites `user_reports`).

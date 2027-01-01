@@ -50,7 +50,7 @@ Keep `docs/api/openapi.yaml` as the single canonical API contract synchronized 1
 - [ ] All `$ref` references resolve cleanly.
 - [ ] Markdown API specs match `openapi.yaml` 1:1.
 - [ ] `StreetDetailResponse` matches `S-07` (`approvedReports[]`, `wheelchairAccess`, `sourceModifiedAt`, `retrievedAt`, nullable `observedAt`, `freshnessState`).
-- [ ] Owner `GET /reports/{id}` returns `ReportDetailResponse` (with `media[]`, `statusHistory[]`, no moderator-only fields); admin keeps `ModerationReportResponse`.
+- [ ] Owner `GET /reports/{id}` is strictly owner-only (`x-owner-only: true`) and returns `ReportDetailResponse`; moderators/admins exclusively use `GET /moderation/reports/{id}` (`ModerationReportResponse`).
 - [ ] `POST /auth/firebase-exchange` documents `409 Conflict` (`ACCOUNT_EMAIL_CONFLICT`).
 - [ ] `FlagReportRequest` used on `/flag`, `RejectReportRequest` on `/reject`, `UserRolesResponse` on `/admin/users/{id}/roles`.
 

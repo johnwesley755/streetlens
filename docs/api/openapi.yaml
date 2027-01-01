@@ -650,10 +650,11 @@ paths:
     get:
       operationId: reportGet
       tags: [Reports]
-      summary: Get report detail
-      description: Returns report detail if owned by user or caller is moderator/admin.
+      summary: Get own report detail
+      description: Returns owner-facing report detail strictly for the report owner (`user_id == principal.id`). Moderators/admins must use `GET /moderation/reports/{id}`.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
+      x-owner-only: true
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
         '200': { description: Owner-facing report detail (includes media and status history, no moderator-only fields), content: { application/json: { schema: { $ref: '#/components/schemas/ReportDetailResponse' } } } }
