@@ -7,7 +7,7 @@
 ---
 
 ## 1. End-to-End Pipeline Workflow
-1. **Pilot-Area Boundary Selection:** Load each active `pilot_areas.boundary` (`MultiPolygon`, `EPSG:4326`) from PostgreSQL (or versioned seed GeoJSON for initial bootstrap).
+1. **Pilot-Area Boundary Selection:** Load each active DB column `pilot_areas.boundary` (`MultiPolygon`, `EPSG:4326`) into a Shapely variable named **`pilot_area_polygon`**. *Important distinction:* DB column `pilot_areas.boundary` stores the **complete 2D `MultiPolygon`**, whereas Shapely's `geometry.boundary` property returns only the **1D perimeter ring**. Always clip against `pilot_area_polygon`, **never** against `pilot_area_polygon.boundary`.
 2. **Overpass / OSM Query Strategy:** Query per pilot-area bounding box/polygon via Overpass API (`httpx`), requesting:
    - `way["highway"]` (excluding `proposed`, `construction`, `raceway`)
    - `node["highway"="crossing"]` and `way["footway"="crossing"]`
@@ -34,7 +34,8 @@
 6. **Geometry Validation, Clipping & Repair Policy:**
    - Ensure `EPSG:4326` (`lon`, `lat` ordering).
    - Validate every geometry with `shapely.is_valid`. Apply `shapely.make_valid` only when topology repair succeeds cleanly; otherwise log, increment skipped-invalid count, and do **not** treat that record as vanished during reconciliation.
-   - **Clipped intersection outputs (`shapely.intersection` with `pilot_areas.boundary`):**
+   - **Clipped intersection outputs (`shapely.intersection(road_geom, pilot_area_polygon)` — full 2D polygon, NOT `.boundary` perimeter):**
+     - *Worked example:* clipping `LINESTRING(0 0.5, 2 0.5)` against `pilot_area_polygon = POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))` yields `LINESTRING(0 0.5, 1 0.5)`. Calling `pilot_area_polygon.boundary` would erroneously yield only the 0D crossing point `POINT(1 0.5)` (and `POINT(0 0.5)`).
      - `LineString`: promote to single-part `MultiLineString` for `roads.geometry`; keep `LineString` for `road_segments.geometry`.
      - `MultiLineString`: store intact in `roads.geometry` (preserving every disconnected component); extract each `LineString` member as its own `road_segments` row.
      - `GeometryCollection`: extract only linear components (`LineString` / `MultiLineString`), drop 0D `Point` / `MultiPoint` boundary touches, merge linear components into `MultiLineString`.
@@ -43,7 +44,7 @@
 8. **Pedestrian Segment & Sidewalk Side Interpretation:** Extract `side` (`left`, `right`, `both`, `unknown`) from `sidewalk` / `sidewalk:left` / `sidewalk:right` tags and associate with the parent `road_segment_id`.
 9. **Crossing Extraction & Direct Pilot-Area Ownership:** Extract `highway=crossing` nodes as `Point` (`EPSG:4326`) with direct **`pilot_area_id`** ownership even when `road_segment_id IS NULL` (no segment within 15m snap). Pilot-area polygons are authoritative and non-overlapping; if a crossing lies strictly on a shared boundary or overlapping polygon, assign ownership deterministically to the pilot area with the lexicographically smallest `slug` (e.g., `kandhanchavadi` < `navalur` < `perungudi` < `sholinganallur` < `thoraipakkam`).
 10. **Pilot-Area Road Ownership, Deduplication & Deterministic Segment Identity:**
-    - **Chosen Road Ownership Model (Area-Clipped):** Arterial OSM ways crossing multiple pilot areas (e.g., OMR) are clipped to each `pilot_areas.boundary` (`shapely.intersection`) and stored as **`geometry(MultiLineString, 4326)`** with `osm_way_id NOT NULL` and composite **`UNIQUE (pilot_area_id, osm_way_id)`** (`INSERT ... ON CONFLICT (pilot_area_id, osm_way_id) DO UPDATE`, setting `is_active = true`). An upsert **never** silently reassigns a road from one pilot area to another.
+    - **Chosen Road Ownership Model (Area-Clipped):** Arterial OSM ways crossing multiple pilot areas (e.g., OMR) are clipped to the complete 2D **`pilot_area_polygon`** (`shapely.intersection(road_geom, pilot_area_polygon)`, never Shapely `.boundary`) and stored as **`geometry(MultiLineString, 4326)`** with `osm_way_id NOT NULL` and composite **`UNIQUE (pilot_area_id, osm_way_id)`** (`INSERT ... ON CONFLICT (pilot_area_id, osm_way_id) DO UPDATE`, setting `is_active = true`). An upsert **never** silently reassigns a road from one pilot area to another.
     - **Shared-Boundary Road Ownership:** If a clipped linear component lies *coincidentally* along a shared boundary between two pilot areas, assign **one deterministic canonical owner**: the pilot area with the **lexicographically smallest `slug`** (consistent with the `crossings` boundary tie-break rule), preventing duplicate rendering and cross-area deactivation conflicts.
     - **`crossings`:** `osm_node_id NOT NULL` with composite **`UNIQUE (pilot_area_id, osm_node_id)`** (`ON CONFLICT (pilot_area_id, osm_node_id) DO UPDATE`, setting `is_active = true`).
     - **`road_segments`:** Area-scoped deterministic **`source_segment_key = "osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}"`** (`UNIQUE`), where `geom_hash12` is the first 12 hex chars of SHA-256 over the canonicalized WGS84 vertex sequence rounded to 6 decimal places (~0.11m), reversing vertex order so `min(start_coord, end_coord)` comes first:

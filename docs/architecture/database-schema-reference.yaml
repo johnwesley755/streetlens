@@ -78,7 +78,7 @@ tables:
       slug: { type: varchar(64), nullable: false, unique: true }
       name: { type: varchar(120), nullable: false }
       city: { type: varchar(80), nullable: false, default: "'Chennai'" }
-      boundary: { type: "geometry(MultiPolygon, 4326)", nullable: false, srid: 4326 }
+      boundary: { type: "geometry(MultiPolygon, 4326)", nullable: false, srid: 4326, description: "Full 2D pilot-area MultiPolygon (not a 1D perimeter; load as pilot_area_polygon in Shapely)." }
       is_active: { type: boolean, nullable: false, default: true }
       created_at: { type: timestamptz, nullable: false, default: now() }
     indexes:

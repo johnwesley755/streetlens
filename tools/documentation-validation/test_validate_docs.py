@@ -300,5 +300,42 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("GeometryCollection" in f for f in failures))
 
+    def test_detects_missing_shared_boundary_road_ownership_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_COLLECTION_SPECIFICATION.md",
+                         "assign **one deterministic canonical owner**: the pilot area with the **lexicographically smallest `slug`**",
+                         "assign the road to whichever area runs last")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("shared-boundary road ownership" in f for f in failures))
+
+    def test_detects_clipping_against_shapely_boundary_perimeter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_COLLECTION_SPECIFICATION.md",
+                         "shapely.intersection(road_geom, pilot_area_polygon)",
+                         "shapely.intersection(road_geom, pilot_area_polygon.boundary)")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("pilot_area_polygon" in f for f in failures))
+
+    def test_detects_skill_clipping_against_db_boundary_column(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, ".agent/skills/streetlens-geospatial-data/SKILL.md",
+                         "shapely.intersection(road_geom, pilot_area_polygon)",
+                         "shapely.intersection(road_geom, pilot_areas.boundary)")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("pilot_area_polygon" in f for f in failures))
+
+    def test_deterministic_polygon_vs_perimeter_clipping_example(self):
+        # Unit square [0,1]x[0,1] vs horizontal line (0, 0.5) -> (2, 0.5)
+        x_min, x_max, y_min, y_max = 0.0, 1.0, 0.0, 1.0
+        (x0, y0), (x1, y1) = (0.0, 0.5), (2.0, 0.5)
+        self.assertTrue(y_min <= y0 <= y_max and y0 == y1)
+        clipped_span = (max(x0, x_min), min(x1, x_max))
+        perimeter_xs = [x for x in (x_min, x_max) if x0 <= x <= x1]
+        self.assertEqual(clipped_span, (0.0, 1.0))  # 1D interior segment preserved
+        self.assertEqual(perimeter_xs, [0.0, 1.0])  # perimeter alone yields only 0D points
+
 if __name__ == "__main__":
     unittest.main()

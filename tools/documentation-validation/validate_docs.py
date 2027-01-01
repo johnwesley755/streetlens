@@ -309,8 +309,19 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags, sidewalk:left/right, and idempotency keys", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "sidewalk:left", "sidewalk:right", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline", "source_segment_key", "source_ped_key", "geom_hash12"]))
     check("DATA_COLLECTION_SPECIFICATION scopes segment key by pilot_area_slug & handles collisions",
           "osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}" in dc_txt and ":c2" in dc_txt and "lexicographically smallest `slug`" in dc_txt)
-    check("DATA_COLLECTION_SPECIFICATION handles GeometryCollection, empty/0D touches, and shared-boundary road ownership",
-          "GeometryCollection" in dc_txt and "Empty or zero-dimensional" in dc_txt and "Shared-Boundary Road Ownership" in dc_txt)
+    sb_match = re.search(r"Shared-Boundary Road Ownership:\*\*([^\n]+)", dc_txt)
+    check("DATA_COLLECTION_SPECIFICATION handles GeometryCollection, empty/0D touches, and deterministic shared-boundary road ownership",
+          "GeometryCollection" in dc_txt and "Empty or zero-dimensional" in dc_txt and bool(sb_match and "lexicographically smallest `slug`" in sb_match.group(1)))
+    df_txt = (root / "docs" / "architecture" / "DATA_FLOW_AND_INTEGRATION.md").read_text(encoding="utf-8")
+    geo_skill_txt = (root / ".agent" / "skills" / "streetlens-geospatial-data" / "SKILL.md").read_text(encoding="utf-8")
+    bad_clip_hits = [name for name, txt in [
+        ("DATA_COLLECTION_SPECIFICATION.md", dc_txt),
+        ("DATA_FLOW_AND_INTEGRATION.md", df_txt),
+        ("streetlens-geospatial-data/SKILL.md", geo_skill_txt),
+    ] if re.search(r"shapely\.intersection\([^)]*\.boundary\b", txt)]
+    check("Polygon clipping uses full 2D pilot_area_polygon (never .boundary perimeter)",
+          len(bad_clip_hits) == 0 and all("shapely.intersection(road_geom, pilot_area_polygon)" in t for t in [dc_txt, df_txt, geo_skill_txt]) and "1D perimeter ring" in dc_txt,
+          str(bad_clip_hits))
     check("DATA_COLLECTION_SPECIFICATION requires complete snapshot before deactivation (incl. Overpass remark & skipped_invalid_count)",
           "complete, successfully validated snapshot" in dc_txt and "Four mandatory conditions" in dc_txt and "Overpass timeout" in dc_txt and "HTTP `429`" in dc_txt and "truncated response" in dc_txt and 'error/timeout/memory/runtime `"remark"`' in dc_txt and "skipped_invalid_count == 0" in dc_txt)
     check("DATABASE_DESIGN, DATA_FLOW, and skills align on composite UNIQUE pilot-area ownership",
