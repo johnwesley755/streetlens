@@ -1,21 +1,22 @@
-# StreetLens — Phase 2.3 & 2.3.1 Completion Report
+# StreetLens — Phase 2.3 & 2.3.2 Completion Report
 
 **Date:** 2027-01-01  
-**Baseline Commit:** `ef81aebc50fcb2163fefb9606b971391029774eb` (Previous Phase 2.2: `c79ba7e43bed5514b2824176866dba3b96d6f911`)  
+**Baseline Commit:** `a4b854a503c4a44473c12b8da0c360d2387e842f`  
 **Status:** Phase 2.3 complete — awaiting product-owner approval. (Phase 3 remains blocked.)
 
-## 1. Phase 2.3.1 Remediation Summary
-- **Outdated Instruction Cleanup:** Updated `docs/implementation/COMMAND_REFERENCE.md` (`.\mvnw.cmd spring-boot:run`, `.\mvnw.cmd test`, scoped `npm` to `apps/admin`), `docs/implementation/ENVIRONMENT_SETUP.md` (removed Supabase PostgreSQL, documented Java 21, Maven, Flutter, Python, Neon, Firebase, Cloudinary), and `docs/architecture/TECH_STACK_AND_AUTH_DECISIONS.md` (finalized Email OTP with keyed HMAC-SHA-256 and RS256 JWT).
-- **Guest Area-Browsing API:** Added `GEO-08` `GET /api/v1/areas/{slug}/streets` (`geoListAreaStreets`) to `API_SPECIFICATION.md` and `openapi.yaml` so guests can browse streets without GPS.
-- **Web Admin Skill:** Created `.agent/skills/streetlens-admin-web/SKILL.md` (12 authoritative skills) and updated `AGENT_SKILL_INDEX.md` and `AGENTS.md`.
-- **Validator & Tests:** Upgraded `tools/documentation-validation/validate_docs.py` (11 checks) and added `tools/documentation-validation/test_validate_docs.py`.
+## 1. Phase 2.3.2 Closure Summary
+- **OpenAPI 3.0.3 (`docs/api/openapi.yaml`):** All 39 operations now include `summary`, `description`, `tags`, `x-required-roles` (on protected ops), `requestBody` (on POST/PATCH ops), typed `content` schemas, `401`/`403` responses, and `GEO-08` `sort` parameter.
+- **Web Admin (`docs/ux/WEB_ADMIN_SCREEN_SPECIFICATIONS.md`):** Added complete screen specifications for `apps/admin` (Login, Dashboard, Queues, Report Review, Collection Runs, Data Quality, Audit Logs, User Role Management).
+- **JWT Audience & Roadmap:** Unified JWT audience to `aud=streetlens-api` in `TECH_STACK_AND_AUTH_DECISIONS.md` and marked M1 as awaiting product-owner approval in `IMPLEMENTATION_ROADMAP.md`.
+- **Validator & Mutation Tests:** Upgraded `validate_docs.py` (13 checks) and `test_validate_docs.py` (2 unittest cases including mutation test for `GEO-08` `sort` parameter).
 
-## 2. Validation Command & Actual Output
+## 2. Exact Commands & Actual Output
 ```powershell
 python tools\documentation-validation\validate_docs.py
+python -m unittest discover -s tools\documentation-validation -v
 ```
-Output: `Total checks: 11 | Failures: 0` (all 11 checks `[PASS]`).  
-*Note:* `pytest` is not installed in the global PowerShell PATH (`CommandNotFoundException` observed when running `pytest`).
+- `validate_docs.py`: `Total checks: 13 | Failures: 0` (all 13 checks `[PASS]`).
+- `unittest`: `Ran 2 tests in 0.371s — OK` (verified both clean repo pass and mutation failure detection).
 
 ## 3. External Verification & Blockers
 - **Neon PostgreSQL PostGIS:** Extension availability and tier limits remain `NEEDS VERIFICATION`.

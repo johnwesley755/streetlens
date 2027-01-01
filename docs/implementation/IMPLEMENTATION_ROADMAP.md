@@ -1,6 +1,6 @@
 # StreetLens — Implementation Roadmap (Phase 2)
 
-1. **M1:** Architecture & Specification Approval (Phase 1 & Phase 2 Complete)
+1. **M1:** Architecture & Specification Approval (Phase 2.3 complete — awaiting product-owner approval; Phase 3 blocked)
 2. **M2:** Repository & Dev Environment (`.env.example`, Docker/Neon connection)
 3. **M3:** Neon Database & PostGIS Verification
 4. **M4:** Spring Boot 3.x Foundation (`apps/backend`, `/health`, `/ready`, `/config`)
