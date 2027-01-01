@@ -1,55 +1,31 @@
-# StreetLens — Backend REST API Specification
+# StreetLens — Spring Boot REST API Specification (Phase 2)
 
 **Base URL:** `/api/v1`  
-**Content-Type:** `application/json`  
-**Auth Header:** `Authorization: Bearer <supabase_jwt>` (for protected endpoints)
+**Auth Header:** `Authorization: Bearer <ACCESS_TOKEN>` (Backend-issued Application JWT)
 
 ---
 
-## Standard Error Format
-```json
-{
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Invalid query parameter: lat",
-    "details": []
-  }
-}
-```
+## 1. Authentication Endpoints (Public)
+| ID | Method | Path | Purpose |
+|---|---|---|---|
+| AUTH-01 | `POST` | `/api/v1/auth/otp/request` | Initiate Email OTP registration (60s cooldown, hashed OTP, 10m TTL) |
+| AUTH-02 | `POST` | `/api/v1/auth/otp/verify` | Verify 6-digit OTP (max 5 attempts) -> issue Access JWT + Refresh Token |
+| AUTH-03 | `POST` | `/api/v1/auth/otp/resend` | Resend Email OTP (enforces 60s cooldown) |
+| AUTH-04 | `POST` | `/api/v1/auth/firebase-exchange` | Verify Firebase ID Token (Google Sign-In) -> issue Access JWT + Refresh Token |
+| AUTH-05 | `POST` | `/api/v1/auth/refresh` | Rotate Refresh Token -> issue new Access JWT + Refresh Token |
+| AUTH-06 | `POST` | `/api/v1/auth/logout` | Revoke Refresh Token in PostgreSQL |
 
----
+## 2. System & Public Geography Endpoints (Public)
+- `SYS-01` `GET /api/v1/health`, `SYS-02` `GET /api/v1/ready`, `SYS-03` `GET /api/v1/config`
+- `GEO-01` `GET /api/v1/areas`, `GEO-02` `GET /api/v1/areas/{slug}`
+- `GEO-03` `GET /api/v1/streets/search`, `GEO-04` `GET /api/v1/streets/nearby`
+- `GEO-05` `GET /api/v1/streets/{id}`, `GEO-06` `GET /api/v1/segments/{id}`
+- `GEO-07` `GET /api/v1/map/geojson`
 
-## 1. System Endpoints
-| ID | Method | Path | Auth | Purpose |
-|---|---|---|---|---|
-| SYS-01 | `GET` | `/api/v1/health` | Public | Liveness check (`{ "status": "ok" }`) |
-| SYS-02 | `GET` | `/api/v1/ready` | Public | Readiness check (verifies PostgreSQL/PostGIS connection) |
-| SYS-03 | `GET` | `/api/v1/config` | Public | Returns `minSupportedVersion`, `pilotAreasCount`, `featureFlags` |
-
-## 2. Public Geography Endpoints (Guest & Authenticated)
-| ID | Method | Path | Auth | DB Tables | Purpose |
-|---|---|---|---|---|---|
-| GEO-01 | `GET` | `/api/v1/areas` | Public | `pilot_areas` | List active OMR pilot areas |
-| GEO-02 | `GET` | `/api/v1/areas/:slug` | Public | `pilot_areas`, `data_quality_metrics` | Area detail & coverage summary |
-| GEO-03 | `GET` | `/api/v1/streets/search` | Public | `roads`, `pilot_areas` | Search streets (`q`, `areaSlug`, `limit`, `offset`) |
-| GEO-04 | `GET` | `/api/v1/streets/nearby` | Public | `roads`, `road_segments` | Nearby streets (`lat`, `lon`, `radiusM` max 2000) |
-| GEO-05 | `GET` | `/api/v1/streets/:id` | Public | `roads`, `road_segments`, `pedestrian_segments`, `crossings`, `user_reports` | Full street detail, infrastructure & approved reports |
-| GEO-06 | `GET` | `/api/v1/segments/:id` | Public | `road_segments`, `pedestrian_segments`, `infrastructure_observations` | Segment detail & observation history |
-| GEO-07 | `GET` | `/api/v1/map/geojson` | Public | `road_segments`, `crossings`, `user_reports` | GeoJSON FeatureCollection for bbox (`minLon,minLat,maxLon,maxLat`, `layers`) |
-
-## 3. User Profile Endpoints (Authenticated: `user`)
-| ID | Method | Path | Auth | DB Tables | Purpose |
-|---|---|---|---|---|---|
-| USR-01 | `GET` | `/api/v1/users/me` | JWT | `user_profiles`, `user_roles` | Get/provision current user profile & roles |
-| USR-02 | `PATCH` | `/api/v1/users/me` | JWT | `user_profiles` | Update `display_name`, `preferred_area_id` |
-| USR-03 | `DELETE` | `/api/v1/users/me` | JWT | `user_profiles`, `audit_logs` | Soft-delete profile & revoke Supabase Auth user |
-
-## 4. Issue Reporting Endpoints (Authenticated: `user`)
-| ID | Method | Path | Auth | DB Tables | Purpose |
-|---|---|---|---|---|---|
-| RPT-01 | `POST` | `/api/v1/reports` | JWT | `user_reports`, `report_status_history` | Create report (checks 50m/24h duplicate warning) |
-| RPT-02 | `GET` | `/api/v1/reports/mine` | JWT | `user_reports` | List authenticated user's own reports (paginated) |
-| RPT-03 | `GET` | `/api/v1/reports/:id` | JWT (Owner/Mod) | `user_reports`, `report_media`, `report_status_history` | Get report detail (ownership enforced) |
-| RPT-04 | `PATCH` | `/api/v1/reports/:id` | JWT (Owner) | `user_reports` | Edit own `pending` report |
-| RPT-05 | `DELETE` | `/api/v1/reports/:id` | JWT (Owner) | `user_reports` | Withdraw own `pending` report |
-| RPT-06 | `POST` | `/api/v1/reports/:id/media` | JWT (Owner) | `report_media` | Upload photo (JPEG/PNG/WebP, max 5MB, max 3 per report) |
+## 3. User & Reporting Endpoints (Authenticated: `user`)
+- `USR-01` `GET /api/v1/users/me`, `USR-02` `PATCH /api/v1/users/me`, `USR-03` `DELETE /api/v1/users/me`
+- `RPT-01` `POST /api/v1/reports` (50m/24h duplicate warning)
+- `RPT-02` `GET /api/v1/reports/mine`, `RPT-03` `GET /api/v1/reports/{id}`
+- `RPT-04` `PATCH /api/v1/reports/{id}`, `RPT-05` `DELETE /api/v1/reports/{id}`
+- `RPT-06` `POST /api/v1/reports/{id}/media/sign` (Cloudinary signed upload params)
+- `RPT-07` `POST /api/v1/reports/{id}/media` (Confirm Cloudinary upload metadata)

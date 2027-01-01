@@ -1,20 +1,25 @@
-# StreetLens — Implementation Roadmap
+# StreetLens — Implementation Roadmap (Phase 2)
 
-| Milestone | Goal | Key Deliverables | Validation |
-|---|---|---|---|
-| **M1** | Documentation & Architecture Finalisation | Complete `docs/`, `AGENTS.md`, `SKILL.md`s | Traceability matrix check |
-| **M2** | Repository & Dev Environment | Monorepo folders, `.env.example`, Docker PostGIS | `docker compose up -d` |
-| **M3** | PostgreSQL/PostGIS & Backend Foundation | Migrations, Fastify `/health`, `/ready`, `/config` | `npm test` |
-| **M4** | Authentication & RBAC | Supabase JWT middleware, `users/me`, RBAC guards | Security test suite |
-| **M5** | Flutter App Foundation | Material 3 theme, GoRouter, Riverpod, Dio | `flutter test` |
-| **M6** | Auth & Guest Browsing Screens | Splash, Welcome, Permissions, Login/Register | Widget tests |
-| **M7** | Python OSM Data Collector | `osmnx` collector for 5 OMR areas + GeoJSON | `pytest -v` |
-| **M8** | Geographic Database Import | Idempotent PostGIS importer + quality metrics | Row count & `ST_IsValid` |
-| **M9** | Explore, Search, Map & Area Detail | `/areas`, `/streets/search`, `/map/geojson` | Integration + widget tests |
-| **M10** | Street & Infrastructure Details | `/streets/:id`, honest status badges, freshness | Widget + API tests |
-| **M11** | Report Submission & Media Handling | `/reports` CRUD + 5MB photo upload | BOLA & upload tests |
-| **M12** | User Report History & Profile | `/reports/mine`, edit/withdraw, delete account | E2E-02 & E2E-04 |
-| **M13** | Admin Moderation Workflow | `apps/admin` SPA + `/moderation/*` endpoints | E2E-03 |
-| **M14** | Offline & Caching Behaviour | Offline banner, local cache, retry | Offline widget tests |
-| **M15** | Automated Testing & Security Validation | Full security matrix & E2E pass | All test suites green |
-| **M16** | Deployment, Monitoring & Docs | Fly.io/Render + Vercel + Sentry + backups | Production `/ready` 200 |
+1. **M1:** Architecture & Specification Approval (Phase 1 & Phase 2 Complete)
+2. **M2:** Repository & Dev Environment (`.env.example`, Docker/Neon connection)
+3. **M3:** Neon Database & PostGIS Verification
+4. **M4:** Spring Boot 3.x Foundation (`apps/backend`, `/health`, `/ready`, `/config`)
+5. **M5:** Flyway Migrations (Geographic, Auth, Reporting, Audit tables)
+6. **M6:** Firebase Admin SDK Integration (`/auth/firebase-exchange`)
+7. **M7:** Email OTP Registration (`/auth/otp/request`, `/verify`, `/resend`)
+8. **M8:** Application JWT & Refresh Token Rotation (`/auth/refresh`, `/logout`)
+9. **M9:** Flutter Foundation (Material 3, Riverpod, GoRouter, Dio)
+10. **M10:** Firebase Google Sign-In in Flutter
+11. **M11:** Central Dio `AuthInterceptor` & Single-Flight Refresh
+12. **M12:** Guest Browsing (Splash, Welcome, Permissions, Area Selection)
+13. **M13:** Python OSM Data Collector (`osmnx`, `geopandas`, `shapely`)
+14. **M14:** Geographic Database Import (`collection_runs`, `data_quality_metrics`)
+15. **M15:** Explore & Search (`/areas`, `/streets/search`, `/streets/nearby`)
+16. **M16:** Map & Street Detail (`/map/geojson`, `/streets/:id`)
+17. **M17:** Report Submission (`/reports`)
+18. **M18:** Cloudinary Signed Media Upload (`/reports/:id/media/sign`, `/media`)
+19. **M19:** User Reports & Profile (`/reports/mine`, `/users/me`)
+20. **M20:** Admin Moderation (`apps/admin`, `/moderation/*`, `/admin/*`)
+21. **M21:** Offline Handling & Caching
+22. **M22:** Security Testing (`SEC-01`..`SEC-08`)
+23. **M23:** Deployment & Monitoring

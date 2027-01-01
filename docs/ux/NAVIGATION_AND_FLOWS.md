@@ -1,16 +1,15 @@
-# StreetLens — Mobile Navigation & User Flows
+# StreetLens — Mobile Navigation & User Flows (Phase 2)
 
 ## 1. Navigation Architecture (GoRouter)
 - **Bottom Navigation Bar (3 Tabs):**
-  1. `Explore` (`/explore`) — Home, Area Selector, Search, Nearby Streets
-  2. `Map` (`/map`) — Interactive OMR Map & Layer Controls
-  3. `My Reports` (`/reports`) — User's submitted reports (prompts login if Guest)
-  *(Profile `/profile` accessible from top-right avatar on Explore/My Reports)*
+  1. `Explore` (`/explore`)
+  2. `Map` (`/map`)
+  3. `My Reports` (`/reports`) — redirects to `/auth/login?redirect=/reports` if Guest
 
 ```mermaid
 flowchart TD
-    SPLASH["/splash"] -->|Guest or Valid Session| EXPLORE["/explore"]
-    SPLASH -->|First Launch| WELCOME["/welcome"]
+    SPLASH["/splash"] -->|First Launch| WELCOME["/welcome"]
+    SPLASH -->|Guest or Valid JWT| EXPLORE["/explore"]
     WELCOME --> PERM["/permissions/location"]
     PERM --> EXPLORE
     EXPLORE --> MAP["/map"]
@@ -21,9 +20,9 @@ flowchart TD
     REPORT --> MYREPORTS["/reports"]
     EXPLORE --> PROFILE["/profile"]
     PROFILE --> AUTH["/auth/login"]
+    AUTH --> OTP["/auth/otp-verify"]
 ```
 
-## 2. Auth & Guest Rules
-- Guests can access `/explore`, `/map`, `/search`, `/streets/:id`, `/areas/:slug`.
-- Tapping `/reports/new`, `/reports`, or `/profile/edit` as a Guest redirects to `/auth/login?redirect=...`.
-- Session expiry triggers a non-blocking snackbar + redirect to `/auth/login`.
+## 2. Session & Auth Redirects
+- `401 Unauthorized` triggers single-flight `POST /api/v1/auth/refresh` in Dio `AuthInterceptor`.
+- If refresh fails, tokens are cleared from `flutter_secure_storage` and user is redirected to `/auth/login` with a "Session expired" snackbar.

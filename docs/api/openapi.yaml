@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: StreetLens API
-  version: 1.0.0
-  description: StreetLens mobile and admin REST API
+  title: StreetLens Spring Boot API
+  version: 2.0.0
+  description: StreetLens mobile and admin REST API (Java 21 + Spring Boot 3.x)
 servers:
   - url: /api/v1
 paths:
@@ -12,37 +12,47 @@ paths:
       responses:
         '200':
           description: Service is alive
+  /auth/firebase-exchange:
+    post:
+      summary: Exchange Firebase ID token for StreetLens Access JWT + Refresh Token
+      responses:
+        '200':
+          description: Tokens issued
+        '401':
+          description: Invalid Firebase ID token
+  /auth/otp/request:
+    post:
+      summary: Request Email OTP for registration
+      responses:
+        '202':
+          description: OTP sent
+        '429':
+          description: Rate limit or cooldown active
+  /auth/otp/verify:
+    post:
+      summary: Verify Email OTP and issue StreetLens tokens
+      responses:
+        '200':
+          description: Tokens issued
+        '400':
+          description: Invalid or expired OTP
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token and issue new access JWT
+      responses:
+        '200':
+          description: Tokens rotated
+        '401':
+          description: Invalid or revoked refresh token
   /areas:
     get:
       summary: List active OMR pilot areas
       responses:
         '200':
           description: Array of pilot areas
-  /streets/search:
-    get:
-      summary: Search streets within pilot areas
-      parameters:
-        - name: q
-          in: query
-          required: true
-          schema: { type: string, minLength: 2 }
-        - name: areaSlug
-          in: query
-          schema: { type: string }
-      responses:
-        '200':
-          description: Matching streets
   /map/geojson:
     get:
       summary: Fetch GeoJSON features for map viewport
-      parameters:
-        - name: bbox
-          in: query
-          required: true
-          schema: { type: string }
-        - name: layers
-          in: query
-          schema: { type: string }
       responses:
         '200':
           description: GeoJSON FeatureCollection

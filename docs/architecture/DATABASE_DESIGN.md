@@ -1,122 +1,24 @@
-# StreetLens — Database Design (PostgreSQL + PostGIS)
+# StreetLens — Database Design (Neon PostgreSQL + PostGIS)
 
-## 1. Entity-Relationship Diagram
+## 1. Core Tables (Application-Owned, Flyway-Managed)
 
-```mermaid
-erDiagram
-    pilot_areas ||--o{ roads : contains
-    roads ||--o{ road_segments : splits_into
-    road_segments ||--o{ pedestrian_segments : has
-    road_segments ||--o{ crossings : has
-    road_segments ||--o{ infrastructure_observations : observed_on
-    data_sources ||--o{ collection_runs : executes
-    collection_runs ||--o{ source_observations : produces
-    user_profiles ||--o{ user_roles : has
-    roles ||--o{ user_roles : assigned_to
-    user_profiles ||--o{ user_reports : submits
-    user_reports ||--o{ report_media : attaches
-    user_reports ||--o{ report_status_history : tracks
-    user_reports ||--o{ moderation_actions : reviewed_by
-```
+### Geographic & Provenance
+1. `pilot_areas`: `id` (uuid PK), `slug` (unique), `name`, `city`, `boundary` (`geometry(MultiPolygon, 4326)` GIST), `is_active`, `created_at`.
+2. `roads`: `id` (uuid PK), `pilot_area_id` (FK), `osm_way_id` (unique), `name`, `highway_type`, `geometry` (`geometry(LineString, 4326)` GIST), `last_synced_at`.
+3. `road_segments`: `id` (uuid PK), `road_id` (FK), `geometry` (`geometry(LineString, 4326)` GIST), `length_meters`, `footpath_status`, `accessibility_status`, `last_updated_at`.
+4. `pedestrian_segments`: `id` (uuid PK), `road_segment_id` (FK), `side`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`, `geometry` (`geometry(LineString, 4326)` GIST).
+5. `crossings`: `id` (uuid PK), `road_segment_id` (FK), `osm_node_id` (unique), `crossing_type`, `tactile_paving`, `kerb`, `geometry` (`geometry(Point, 4326)` GIST).
+6. `infrastructure_observations`: `id`, `road_segment_id` (FK), `source_id` (FK), `attribute`, `value`, `confidence`, `observed_at`.
+7. `data_sources`, `collection_runs`, `source_observations`, `data_quality_metrics`: Provenance and coverage tracking.
 
----
+### Identity & Authorization (Application-Owned, Linked to Firebase UID)
+11. `user_profiles`: `id` (uuid PK), `firebase_uid` (varchar(128), UNIQUE, nullable for Email OTP users), `email` (varchar(255), UNIQUE, NOT NULL), `display_name` (varchar(80), NOT NULL), `account_status` (`active|suspended|deleted`), `preferred_area_id` (FK), `created_at`, `updated_at`, `deleted_at`.
+12. `roles`: `id` (uuid PK), `name` (`user|moderator|admin`, UNIQUE).
+13. `user_roles`: `user_id` (FK), `role_id` (FK), `assigned_by`, `assigned_at`, PK `(user_id, role_id)`.
+14. `refresh_tokens`: `id` (uuid PK), `user_id` (FK), `token_hash` (varchar(64), UNIQUE, SHA-256), `expires_at`, `revoked_at`, `replaced_by_token_id`, `created_at`.
+15. `email_otp_challenges`: `id` (uuid PK), `email` (varchar(255)), `otp_hash` (varchar(128)), `attempts` (int, default 0), `expires_at`, `consumed_at`, `created_at`.
 
-## 2. Core Tables & Field Specifications
-
-### 2.1 Geographic Data
-1. **`pilot_areas`**
-   - `id` (`uuid`, PK, default `gen_random_uuid()`)
-   - `slug` (`varchar(64)`, NOT NULL, UNIQUE) — e.g. `perungudi`, `kandhanchavadi`, `thoraipakkam`, `sholinganallur`, `navalur`
-   - `name` (`varchar(120)`, NOT NULL)
-   - `city` (`varchar(80)`, NOT NULL, default `'Chennai'`)
-   - `boundary` (`geometry(MultiPolygon, 4326)`, NOT NULL, GIST index)
-   - `is_active` (`boolean`, NOT NULL, default `true`)
-   - `created_at` (`timestamptz`, NOT NULL, default `now()`)
-
-2. **`roads`**
-   - `id` (`uuid`, PK)
-   - `pilot_area_id` (`uuid`, FK -> `pilot_areas.id`, NOT NULL)
-   - `osm_way_id` (`bigint`, UNIQUE)
-   - `name` (`varchar(255)`, nullable)
-   - `highway_type` (`varchar(64)`, NOT NULL)
-   - `geometry` (`geometry(LineString, 4326)`, NOT NULL, GIST index)
-   - `last_synced_at` (`timestamptz`, NOT NULL)
-
-3. **`road_segments`**
-   - `id` (`uuid`, PK)
-   - `road_id` (`uuid`, FK -> `roads.id`, NOT NULL)
-   - `geometry` (`geometry(LineString, 4326)`, NOT NULL, GIST index)
-   - `length_meters` (`numeric(10,2)`, NOT NULL)
-   - `footpath_status` (`varchar(32)`, NOT NULL, default `'unknown'`) — `present | absent | unknown | not_mapped | conflicting | outdated`
-   - `accessibility_status` (`varchar(32)`, NOT NULL, default `'unknown'`)
-   - `last_updated_at` (`timestamptz`, NOT NULL)
-
-4. **`pedestrian_segments`**
-   - `id` (`uuid`, PK)
-   - `road_segment_id` (`uuid`, FK -> `road_segments.id`, NOT NULL)
-   - `side` (`varchar(16)`, NOT NULL) — `left | right | both | unknown`
-   - `surface` (`varchar(64)`, nullable)
-   - `width_meters` (`numeric(5,2)`, nullable)
-   - `kerb_type` (`varchar(32)`, nullable)
-   - `tactile_paving` (`varchar(16)`, NOT NULL, default `'unknown'`)
-   - `lit` (`varchar(16)`, NOT NULL, default `'unknown'`)
-   - `geometry` (`geometry(LineString, 4326)`, NOT NULL, GIST index)
-
-5. **`crossings`**
-   - `id` (`uuid`, PK)
-   - `road_segment_id` (`uuid`, FK -> `road_segments.id`, nullable)
-   - `osm_node_id` (`bigint`, UNIQUE)
-   - `crossing_type` (`varchar(32)`, NOT NULL, default `'unknown'`) — `traffic_signals | zebra | unmarked | island | unknown`
-   - `tactile_paving` (`varchar(16)`, NOT NULL, default `'unknown'`)
-   - `kerb` (`varchar(32)`, NOT NULL, default `'unknown'`)
-   - `geometry` (`geometry(Point, 4326)`, NOT NULL, GIST index)
-
-6. **`infrastructure_observations`**
-   - `id` (`uuid`, PK)
-   - `road_segment_id` (`uuid`, FK -> `road_segments.id`, NOT NULL)
-   - `source_id` (`uuid`, FK -> `data_sources.id`, NOT NULL)
-   - `attribute` (`varchar(64)`, NOT NULL)
-   - `value` (`varchar(128)`, NOT NULL)
-   - `confidence` (`varchar(16)`, NOT NULL, default `'medium'`)
-   - `observed_at` (`timestamptz`, NOT NULL)
-
-### 2.2 Data Provenance
-7. **`data_sources`**: `id`, `name` (e.g. `OpenStreetMap`), `license`, `base_url`, `is_active`, `created_at`.
-8. **`collection_runs`**: `id`, `source_id`, `pilot_area_id`, `status` (`running|success|failed`), `records_processed`, `started_at`, `finished_at`, `error_summary`.
-9. **`source_observations`**: `id`, `collection_run_id`, `external_id`, `raw_tags` (`jsonb`), `created_at`.
-10. **`data_quality_metrics`**: `id`, `pilot_area_id`, `collection_run_id`, `total_segments`, `mapped_footpath_pct`, `mapped_crossing_count`, `computed_at`.
-
-### 2.3 Authentication & Users (App-Managed, Linked to Supabase Auth)
-11. **`user_profiles`**
-    - `id` (`uuid`, PK — matches Supabase `auth.users.id`)
-    - `display_name` (`varchar(80)`, NOT NULL)
-    - `account_status` (`varchar(24)`, NOT NULL, default `'active'`) — `active | suspended | deleted`
-    - `preferred_area_id` (`uuid`, FK -> `pilot_areas.id`, nullable)
-    - `created_at`, `updated_at`, `deleted_at`
-12. **`roles`**: `id` (`uuid`, PK), `name` (`varchar(32)`, UNIQUE: `user | moderator | admin`).
-13. **`user_roles`**: `user_id` (`uuid`, FK -> `user_profiles.id`), `role_id` (`uuid`, FK -> `roles.id`), `assigned_by` (`uuid`), `assigned_at` (`timestamptz`), PK `(user_id, role_id)`.
-
-### 2.4 Reporting & Moderation
-14. **`user_reports`**
-    - `id` (`uuid`, PK)
-    - `user_id` (`uuid`, FK -> `user_profiles.id`, NOT NULL)
-    - `pilot_area_id` (`uuid`, FK -> `pilot_areas.id`, NOT NULL)
-    - `road_segment_id` (`uuid`, FK -> `road_segments.id`, nullable)
-    - `category` (`varchar(48)`, NOT NULL)
-    - `description` (`text`, NOT NULL)
-    - `status` (`varchar(24)`, NOT NULL, default `'pending'`) — `pending | approved | rejected | flagged | resolved | expired`
-    - `location` (`geometry(Point, 4326)`, NOT NULL, GIST index)
-    - `created_at`, `updated_at`
-15. **`report_media`**: `id`, `report_id` (FK), `storage_path`, `mime_type`, `size_bytes`, `created_at`.
-16. **`report_status_history`**: `id`, `report_id` (FK), `from_status`, `to_status`, `changed_by`, `reason`, `created_at`.
-17. **`moderation_actions`**: `id`, `report_id` (FK), `moderator_id` (FK), `action` (`approve|reject|flag|resolve|expire`), `reason`, `created_at`.
-
-### 2.5 Operations
-18. **`audit_logs`**: `id`, `actor_id`, `action`, `target_type`, `target_id`, `metadata` (`jsonb`), `ip_address`, `created_at`.
-
----
-
-## 3. Spatial Queries & Retention
-- **Nearby Streets:** `WHERE ST_DWithin(geometry::geography, ST_SetSRID(ST_MakePoint($lon, $lat), 4326)::geography, $radius_m)`
-- **Duplicate Report Check:** `WHERE status IN ('pending', 'approved') AND created_at > now() - interval '24 hours' AND ST_DWithin(location::geography, ST_SetSRID(ST_MakePoint($lon, $lat), 4326)::geography, 50)`
-- **Account Deletion:** Soft-delete `user_profiles` (`account_status='deleted'`, `deleted_at=now()`, anonymize `display_name`), delete Supabase Auth user via Admin API, and retain anonymized approved reports or purge per user request.
+### Reporting, Moderation & Audit
+16. `user_reports`: `id` (uuid PK), `user_id` (FK), `pilot_area_id` (FK), `road_segment_id` (FK), `category`, `description`, `status` (`pending|approved|rejected|flagged|resolved|expired`), `location` (`geometry(Point, 4326)` GIST), `created_at`, `updated_at`.
+17. `report_media`: `id` (uuid PK), `report_id` (FK), `cloudinary_public_id` (varchar(255), UNIQUE), `secure_url` (text), `mime_type`, `size_bytes`, `created_at`.
+18. `report_status_history`, `moderation_actions`, `audit_logs`.
