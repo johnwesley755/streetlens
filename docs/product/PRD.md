@@ -24,7 +24,7 @@ StreetLens is a mobile-first street intelligence and pedestrian exploration plat
 - **GEO-001:** List active OMR pilot areas (`Perungudi`, `Kandhanchavadi`, `Thoraipakkam`, `Sholinganallur`, `Navalur`) without login.
 - **GEO-002:** Debounced (300ms) street search within pilot bounds.
 - **MAP-001:** Interactive `flutter_map` rendering footpaths, crossings, accessibility indicators, and approved obstruction reports.
-- **MAP-002:** Honest status badges (`present`, `absent`, `unknown`, `not_mapped`, `conflicting`, `outdated`) with source & `last_updated_at`.
+- **MAP-002:** Honest evidence status badges (`present`, `absent`, `unknown`, `not_mapped`, `conflicting`) separated from freshness state (`current`, `aging`, `stale`, `unknown`) with source & `last_updated_at`.
 - **AUTH-001:** Google Sign-In via Firebase Auth SDK -> `POST /api/v1/auth/firebase-exchange` -> Spring Boot Access JWT + Refresh Token.
 - **AUTH-002:** Email OTP registration (6-digit, 10m TTL, max 5 attempts, 60s resend cooldown, hashed storage) -> `POST /api/v1/auth/otp/verify` -> Spring Boot Access JWT + Refresh Token.
 - **AUTH-003:** Central Dio `AuthInterceptor` attaches `Authorization: Bearer <ACCESS_TOKEN>` and handles `401` single-flight refresh.

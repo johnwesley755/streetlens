@@ -52,6 +52,7 @@ Load the relevant `SKILL.md` before starting any task (see `docs/architecture/AG
 - `.agent/skills/streetlens-security-privacy/SKILL.md`
 - `.agent/skills/streetlens-testing/SKILL.md`
 - `.agent/skills/streetlens-admin-web/SKILL.md`
+- `.agent/skills/streetlens-documentation-orchestrator/SKILL.md`
 
 ## 6. Testing & Completion Rules
 - Never mark a milestone complete without running automated tests (`mvn test`, `flutter test`, `pytest -v`) and reporting actual observed results.

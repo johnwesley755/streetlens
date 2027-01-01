@@ -193,7 +193,7 @@ components:
         pilotAreaId: { type: string, format: uuid }
         category: { type: string }
         description: { type: string }
-        status: { type: string, enum: [draft, pending, approved, rejected, flagged, resolved, expired] }
+        status: { type: string, enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn] }
         createdAt: { type: string, format: date-time }
     ReportMediaSignResponse:
       type: object
@@ -717,7 +717,7 @@ paths:
       security: [{ bearerAuth: [] }]
       x-required-roles: [moderator, admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RejectReportRequest' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FlagReportRequest' } } } }
       responses:
         '200': { description: Flagged, content: { application/json: { schema: { $ref: '#/components/schemas/ReportResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

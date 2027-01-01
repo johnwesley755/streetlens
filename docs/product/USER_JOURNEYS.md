@@ -18,12 +18,11 @@
    - Data source ("OpenStreetMap") & last-updated timestamp
    - Active approved community obstruction reports.
 
-## Journey 3: User Signs Up & Verifies Email
+## Journey 3: User Signs In (Firebase Google Sign-In or Email OTP)
 1. Guest taps "Report Issue" or "Sign In" -> Prompted to authenticate.
-2. User taps "Create Account" -> Enters email, password, display name.
-3. Flutter calls Supabase Auth `signUp()`.
-4. Email Verification Status screen instructs user to check inbox.
-5. User clicks verification link -> Returns to app -> Session becomes active -> Backend `GET /api/v1/users/me` provisions `user_profiles` and default `user` role.
+2. **Option A (Google Sign-In):** User taps "Continue with Google" -> Flutter obtains Firebase ID token -> calls `POST /api/v1/auth/firebase-exchange` -> Spring Boot issues RS256 Access JWT + Refresh Token.
+3. **Option B (Email OTP):** User enters email -> `POST /api/v1/auth/otp/request` -> enters 6-digit OTP -> `POST /api/v1/auth/otp/verify` -> Spring Boot issues RS256 Access JWT + Refresh Token.
+4. Flutter stores tokens in `flutter_secure_storage` and calls `GET /api/v1/users/me`.
 
 ## Journey 4: Authenticated User Submits an Issue Report
 1. Authenticated user taps "+ Report Issue" on Map or Street Detail.
@@ -50,5 +49,4 @@
 
 ## Journey 7: User Logs Out & Session Cleared
 1. User opens Profile -> Taps "Log Out" -> Confirms in dialog.
-2. Flutter calls Supabase Auth `signOut()`, clears secure token storage and user-specific caches.
-3. App navigates to Explore/Map in Guest mode.
+2. Flutter calls `POST /api/v1/auth/logout` (revoking refresh token family), clears `flutter_secure_storage`, signs out of Firebase, and routes to Explore/Map in Guest mode.

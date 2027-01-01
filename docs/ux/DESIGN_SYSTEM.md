@@ -13,7 +13,8 @@ Clean, high-contrast, outdoor-legible Material 3 design system tailored for map-
   - `Present`: `#16A34A` (Green 600)
   - `Absent`: `#DC2626` (Red 600)
   - `Unknown / Not Mapped`: `#64748B` (Slate 500)
-  - `Conflicting / Outdated / Warning`: `#D97706` (Amber 600)
+  - `Conflicting / Warning`: `#D97706` (Amber 600)
+  - `Freshness (Current / Aging / Stale)`: Separate subtle text/chip indicator with observation date
   - `Obstruction Report`: `#EA580C` (Orange 600)
 
 ## 3. Typography, Spacing & Accessibility

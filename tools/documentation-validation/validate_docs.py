@@ -9,6 +9,7 @@ REQUIRED_SKILLS = [
     "streetlens-firebase-auth", "streetlens-jwt-security", "streetlens-neon-postgres",
     "streetlens-cloudinary", "streetlens-api-contract", "streetlens-geospatial-data",
     "streetlens-security-privacy", "streetlens-testing", "streetlens-admin-web",
+    "streetlens-documentation-orchestrator",
 ]
 
 REQUIRED_TABLES = [
@@ -112,7 +113,7 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
     check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md exists", (root / "docs" / "ux" / "WEB_ADMIN_SCREEN_SPECIFICATIONS.md").exists())
 
     skills = [p.parent.name for p in (root / ".agent" / "skills").glob("*/SKILL.md")]
-    check("All 12 required authoritative skills present", all(s in skills for s in REQUIRED_SKILLS))
+    check("All 13 required authoritative skills present", all(s in skills for s in REQUIRED_SKILLS))
     check("No legacy duplicate skills in docs/agent-skills", len(list((root / "docs" / "agent-skills").glob("*/SKILL.md"))) == 0)
 
     agents_txt = (root / "AGENTS.md").read_text(encoding="utf-8")
@@ -122,7 +123,16 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
     check("COMMAND_REFERENCE uses Maven for backend", "mvnw.cmd" in cmd_txt)
 
     env_txt = (root / "docs" / "implementation" / "ENVIRONMENT_SETUP.md").read_text(encoding="utf-8")
-    check("ENVIRONMENT_SETUP does not instruct Supabase", "Supabase" not in env_txt)
+    env_ex = (root / ".env.example").read_text(encoding="utf-8") if (root / ".env.example").exists() else ""
+    if env_ex:
+        check(".env.example uses streetlens-api audience and OTP_HMAC_SECRET", "JWT_AUDIENCE=streetlens-api" in env_ex and "OTP_HMAC_SECRET=" in env_ex)
+    uj_txt = (root / "docs" / "product" / "USER_JOURNEYS.md").read_text(encoding="utf-8")
+    check("USER_JOURNEYS does not use Supabase", "Supabase" not in uj_txt)
+    dep_txt = (root / "docs" / "architecture" / "DEPLOYMENT_AND_OPERATIONS.md").read_text(encoding="utf-8")
+    check("DEPLOYMENT_AND_OPERATIONS does not use Supabase or Fastify", "Supabase" not in dep_txt and "Fastify" not in dep_txt)
+    flag_ref = paths.get("/moderation/reports/{id}/flag", {}).get("post", {}).get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "")
+    check("Flag endpoint uses FlagReportRequest", "FlagReportRequest" in flag_ref, flag_ref)
+    check("Traceability includes RPT-08", "RPT-08" in trace_txt)
 
     print(f"\nTotal checks: {checks} | Failures: {len(failures)}")
     return checks, failures

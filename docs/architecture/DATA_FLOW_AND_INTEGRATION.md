@@ -6,5 +6,5 @@
 ## 2. Email OTP Flow
 `Flutter` -> `POST /api/v1/auth/otp/request` -> `Spring Boot (SMTP)` -> `User enters 6-digit OTP` -> `POST /api/v1/auth/otp/verify` -> `Access JWT + Refresh Token`.
 
-## 3. Cloudinary Signed Upload Flow
-`Flutter` -> `POST /api/v1/reports` -> `POST /api/v1/reports/:id/media/sign` -> `Spring Boot (verifies ownership, signs params)` -> `Flutter uploads directly to Cloudinary` -> `POST /api/v1/reports/:id/media` (saves `cloudinary_public_id` + `secure_url`).
+## 3. Draft-First Report & Cloudinary Signed Upload Flow
+`Flutter` -> `POST /api/v1/reports` (`draft`) -> `POST /api/v1/reports/{id}/media/sign` -> `Spring Boot (verifies ownership & draft status, signs params)` -> `Flutter uploads directly to Cloudinary` -> `POST /api/v1/reports/{id}/media` (`cloudinaryPublicId`, Spring Boot independently verifies asset with Cloudinary) -> `POST /api/v1/reports/{id}/submit` (`draft` -> `pending`).
