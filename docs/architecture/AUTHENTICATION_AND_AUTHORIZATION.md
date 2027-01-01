@@ -1,19 +1,21 @@
-# StreetLens — Authentication & Authorization
+# StreetLens — Authentication & Authorization Specification (Phase 2.1)
 
-## 1. Authentication Flow (Supabase Auth)
-- **Registration / Login / Password Reset / Email Verification:** Handled directly by `supabase_flutter` SDK against Supabase Auth.
-- **Session Storage:** `flutter_secure_storage` (Android Keystore / iOS Keychain).
-- **Token Refresh:** Handled automatically by `supabase_flutter`; on refresh failure, app clears session and transitions to Guest mode with a "Session Expired" prompt.
+## 1. Five Distinct Credentials
+1. **Google OAuth Credentials:** Managed by Google/Firebase SDK on device; never sent to StreetLens API.
+2. **Firebase ID Token:** Signed JWT from Firebase Auth proving Google Sign-In identity. Sent *once* to `POST /api/v1/auth/firebase-exchange`.
+3. **Email OTP:** 6-digit `SecureRandom` code, 10-min TTL, max 5 attempts, 60s resend cooldown, stored as SHA-256/BCrypt hash in `email_otp_challenges`. Sent *only* to `POST /api/v1/auth/otp/verify`.
+4. **Application Access JWT:** RS256/ES256 JWT issued by Spring Boot (`iss=streetlens-api`, `aud=streetlens-mobile`, `sub=user_profiles.id`, 15m TTL, `roles` claim). Sent on all protected APIs via `Authorization: Bearer <ACCESS_TOKEN>`.
+5. **Refresh Token:** 256-bit opaque random token, stored as SHA-256 hash in `refresh_tokens` with `family_id` for rotation and reuse detection (30d TTL).
 
-## 2. Role-Based Access Control (RBAC)
-Roles are stored in PostgreSQL (`roles` and `user_roles`), **never** read from client-editable Supabase `user_metadata`.
+## 2. Anti-Enumeration & Account Linking
+- `POST /api/v1/auth/otp/request` always returns `202 Accepted` with a generic message regardless of whether the email exists.
+- **No Silent Auto-Linking:** A Google Sign-In user and an Email OTP user are **never** automatically merged solely by matching email unless both identities are verified.
 
-| Permission | Guest | Registered User | Moderator | Administrator |
-|---|---|---|---|---|
-| Browse areas, map, streets | Yes | Yes | Yes | Yes |
-| View approved reports | Yes | Yes | Yes | Yes |
-| Submit / edit / withdraw own report | No | Yes | Yes | Yes |
-| Upload report media | No | Yes | Yes | Yes |
-| View own profile / delete account | No | Yes | Yes | Yes |
-| View moderation queue & approve/reject | No | No | Yes | Yes |
-| Manage pilot areas, sources, roles, audit logs | No | No | No | Yes |
+## 3. Refresh Token Rotation, Reuse Detection & Logout
+- On `POST /api/v1/auth/refresh`, the presented token is hashed and looked up. If already `revoked_at IS NOT NULL`, **reuse is detected**: the entire `family_id` is immediately revoked (`401 Unauthorized`).
+- **Single-Device Logout (`POST /api/v1/auth/logout`):** Revokes only the current refresh token family.
+- **Revoke All Sessions (`POST /api/v1/auth/logout-all` or Account Deletion):** Revokes all `refresh_tokens` for `user_id`.
+
+## 4. RBAC & IDOR/BOLA Prevention
+- Roles (`user`, `moderator`, `admin`) are resolved server-side from PostgreSQL `user_roles`.
+- Every user-owned resource (`user_reports`, `report_media`) enforces `user_id = principal.id` unless caller has `moderator` or `admin` role.

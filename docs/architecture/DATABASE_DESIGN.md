@@ -1,24 +1,20 @@
-# StreetLens — Database Design (Neon PostgreSQL + PostGIS)
+# StreetLens — Database Design & Geospatial Model (Phase 2.1)
 
-## 1. Core Tables (Application-Owned, Flyway-Managed)
+**Engine:** Neon PostgreSQL 16 + PostGIS (`NEEDS VERIFICATION` on target Neon tier)  
+**Migrations:** Flyway (`V1__init_schema.sql` .. `V6__audit_and_indexes.sql`), `spring.jpa.hibernate.ddl-auto=validate`
 
-### Geographic & Provenance
-1. `pilot_areas`: `id` (uuid PK), `slug` (unique), `name`, `city`, `boundary` (`geometry(MultiPolygon, 4326)` GIST), `is_active`, `created_at`.
-2. `roads`: `id` (uuid PK), `pilot_area_id` (FK), `osm_way_id` (unique), `name`, `highway_type`, `geometry` (`geometry(LineString, 4326)` GIST), `last_synced_at`.
-3. `road_segments`: `id` (uuid PK), `road_id` (FK), `geometry` (`geometry(LineString, 4326)` GIST), `length_meters`, `footpath_status`, `accessibility_status`, `last_updated_at`.
-4. `pedestrian_segments`: `id` (uuid PK), `road_segment_id` (FK), `side`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`, `geometry` (`geometry(LineString, 4326)` GIST).
-5. `crossings`: `id` (uuid PK), `road_segment_id` (FK), `osm_node_id` (unique), `crossing_type`, `tactile_paving`, `kerb`, `geometry` (`geometry(Point, 4326)` GIST).
-6. `infrastructure_observations`: `id`, `road_segment_id` (FK), `source_id` (FK), `attribute`, `value`, `confidence`, `observed_at`.
-7. `data_sources`, `collection_runs`, `source_observations`, `data_quality_metrics`: Provenance and coverage tracking.
+## 1. Identity & Token Tables
+- **`user_profiles`**: `id` (`uuid` PK), `firebase_uid` (`varchar(128)` UNIQUE, nullable), `email` (`varchar(255)` UNIQUE NOT NULL), `display_name` (`varchar(80)` NOT NULL), `account_status` (`varchar(24)` CHECK IN `('active','suspended','deleted')`), `preferred_area_id` (`uuid` FK -> `pilot_areas.id`), `created_at`, `updated_at`, `deleted_at`.
+  - *Identity Rule:* Google Sign-In (`firebase_uid`) and Email OTP users map to `user_profiles.id` without auto-merging unverified accounts.
+- **`roles`** (`id`, `name` UNIQUE) & **`user_roles`** (`user_id` FK, `role_id` FK, `assigned_by`, `assigned_at`, PK `(user_id, role_id)`).
+- **`refresh_tokens`**: `id` (`uuid` PK), `user_id` (`uuid` FK), `family_id` (`uuid` NOT NULL), `token_hash` (`varchar(64)` UNIQUE NOT NULL), `expires_at` (`timestamptz` NOT NULL), `revoked_at` (`timestamptz`), `replaced_by_token_id` (`uuid`), `created_at`. Index on `(user_id, family_id)`.
+- **`email_otp_challenges`**: `id` (`uuid` PK), `email` (`varchar(255)` NOT NULL), `otp_hash` (`varchar(128)` NOT NULL), `attempts` (`int` DEFAULT 0 CHECK `<= 5`), `expires_at`, `consumed_at`, `created_at`.
 
-### Identity & Authorization (Application-Owned, Linked to Firebase UID)
-11. `user_profiles`: `id` (uuid PK), `firebase_uid` (varchar(128), UNIQUE, nullable for Email OTP users), `email` (varchar(255), UNIQUE, NOT NULL), `display_name` (varchar(80), NOT NULL), `account_status` (`active|suspended|deleted`), `preferred_area_id` (FK), `created_at`, `updated_at`, `deleted_at`.
-12. `roles`: `id` (uuid PK), `name` (`user|moderator|admin`, UNIQUE).
-13. `user_roles`: `user_id` (FK), `role_id` (FK), `assigned_by`, `assigned_at`, PK `(user_id, role_id)`.
-14. `refresh_tokens`: `id` (uuid PK), `user_id` (FK), `token_hash` (varchar(64), UNIQUE, SHA-256), `expires_at`, `revoked_at`, `replaced_by_token_id`, `created_at`.
-15. `email_otp_challenges`: `id` (uuid PK), `email` (varchar(255)), `otp_hash` (varchar(128)), `attempts` (int, default 0), `expires_at`, `consumed_at`, `created_at`.
-
-### Reporting, Moderation & Audit
-16. `user_reports`: `id` (uuid PK), `user_id` (FK), `pilot_area_id` (FK), `road_segment_id` (FK), `category`, `description`, `status` (`pending|approved|rejected|flagged|resolved|expired`), `location` (`geometry(Point, 4326)` GIST), `created_at`, `updated_at`.
-17. `report_media`: `id` (uuid PK), `report_id` (FK), `cloudinary_public_id` (varchar(255), UNIQUE), `secure_url` (text), `mime_type`, `size_bytes`, `created_at`.
-18. `report_status_history`, `moderation_actions`, `audit_logs`.
+## 2. Geospatial Model (EPSG:4326, GiST Indexes)
+- **`pilot_areas`**: `boundary` `geometry(MultiPolygon, 4326)` with `GIST` index.
+- **`roads`**: `geometry` `geometry(LineString, 4326)` with `GIST` index, `osm_way_id` UNIQUE.
+- **`road_segments`**: `geometry` `geometry(LineString, 4326)` with `GIST` index, `footpath_status`, `accessibility_status`, `last_updated_at`.
+- **`pedestrian_segments`**: `geometry` `geometry(LineString, 4326)` with `GIST` index, `side`, `surface`, `width_meters`, `kerb_type`, `tactile_paving`, `lit`.
+- **`crossings`**: `geometry` `geometry(Point, 4326)` with `GIST` index, `osm_node_id` UNIQUE.
+- **`user_reports`**: `location` `geometry(Point, 4326)` with `GIST` index, `status` CHECK IN `('pending','approved','rejected','flagged','resolved','expired')`.
+- **Distance & BBox Queries:** Use `::geography` cast for meter-based `ST_DWithin` (e.g., 50m duplicate check) and `ST_Intersects(geometry, ST_MakeEnvelope(minLon, minLat, maxLon, maxLat, 4326))` for map viewport.

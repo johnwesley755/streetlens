@@ -1,6 +1,10 @@
-# StreetLens — Data Quality Rules
+# StreetLens — Data Quality & Coverage Rules (Phase 2.1)
 
-1. **No Fabrication:** Missing OSM tags (`sidewalk`, `wheelchair`, `tactile_paving`) must map to `unknown` or `not_mapped`, never `absent` or `present`.
-2. **Geometry Validity:** All geometries must be valid `EPSG:4326` (`ST_IsValid = true`). Invalid polygons/lines are logged and skipped, never crashed on.
-3. **Provenance:** Every imported segment links to `data_sources` and `collection_runs` with `observed_at`.
-4. **Freshness:** UI displays `last_updated_at` and marks observations older than 180 days as `outdated`.
+1. **Honest Status Classification:**
+   - `present`: Confirmed mapped in OSM or verified observation.
+   - `absent`: Explicitly tagged as absent (e.g., `sidewalk=no`).
+   - `unknown` / `not_mapped`: Missing OSM tags. **Never** counted as `absent`.
+   - `outdated`: Observation older than 180 days.
+   - `conflicting`: Contradictory source observations.
+2. **Coverage Calculation:** `mappedFootpathPercentage = (segments with footpath_status IN ('present', 'absent') / total_segments) * 100`.
+3. **Accessibility:** Never promise guaranteed wheelchair accessibility from incomplete OSM tags.
