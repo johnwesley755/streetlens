@@ -122,12 +122,34 @@ components:
         id: { type: string, format: uuid }
         crossingType: { type: string }
         tactilePaving: { type: string }
-    GeoJsonGeometry:
+    GeoJsonPosition:
+      type: array
+      minItems: 2
+      maxItems: 3
+      items: { type: number, format: double }
+    GeoJsonPoint:
       type: object
       required: [type, coordinates]
       properties:
-        type: { type: string, enum: [Point, LineString, Polygon] }
-        coordinates: { type: array, items: { type: number } }
+        type: { type: string, enum: [Point] }
+        coordinates: { $ref: '#/components/schemas/GeoJsonPosition' }
+    GeoJsonLineString:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, enum: [LineString] }
+        coordinates: { type: array, minItems: 2, items: { $ref: '#/components/schemas/GeoJsonPosition' } }
+    GeoJsonPolygon:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, enum: [Polygon] }
+        coordinates: { type: array, items: { type: array, items: { $ref: '#/components/schemas/GeoJsonPosition' } } }
+    GeoJsonGeometry:
+      oneOf:
+        - $ref: '#/components/schemas/GeoJsonPoint'
+        - $ref: '#/components/schemas/GeoJsonLineString'
+        - $ref: '#/components/schemas/GeoJsonPolygon'
     GeoJsonProperties:
       type: object
       required: [featureType, id]
@@ -195,8 +217,29 @@ components:
       properties:
         reason: { type: string, minLength: 5, maxLength: 300 }
         comment: { type: string, maxLength: 300 }
+    StreetDetailResponse:
+      type: object
+      required: [id, pilotAreaId, highwayType, segments, crossings, sourceName, observedAt, approvedReports]
+      properties:
+        id: { type: string, format: uuid }
+        pilotAreaId: { type: string, format: uuid }
+        name: { type: string, nullable: true }
+        highwayType: { type: string }
+        segments: { type: array, items: { $ref: '#/components/schemas/RoadSegmentResponse' } }
+        crossings: { type: array, items: { $ref: '#/components/schemas/CrossingResponse' } }
+        sourceName: { type: string, example: OpenStreetMap }
+        observedAt: { type: string, format: date-time }
+        approvedReports: { type: array, items: { $ref: '#/components/schemas/ReportResponse' } }
     ModerationReportResponse:
-      allOf: [{ $ref: '#/components/schemas/ReportResponse' }]
+      allOf:
+        - $ref: '#/components/schemas/ReportResponse'
+        - type: object
+          required: [lat, lon, mediaUrls, reporterDisplayName]
+          properties:
+            lat: { type: number, format: double }
+            lon: { type: number, format: double }
+            mediaUrls: { type: array, items: { type: string, format: uri } }
+            reporterDisplayName: { type: string }
     CollectionRunResponse:
       type: object
       required: [id, status, recordsProcessed, startedAt]
@@ -468,7 +511,7 @@ paths:
       description: Returns street infrastructure, freshness, and approved reports.
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
-        '200': { description: Street detail, content: { application/json: { schema: { $ref: '#/components/schemas/StreetResponse' } } } }
+        '200': { description: Street detail, content: { application/json: { schema: { $ref: '#/components/schemas/StreetDetailResponse' } } } }
         '404': { description: Not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /segments/{id}:
     get:

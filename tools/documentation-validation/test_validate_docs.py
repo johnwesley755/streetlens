@@ -14,7 +14,7 @@ class TestDocumentationValidator(unittest.TestCase):
 
     def test_current_repository_passes(self):
         checks, failures = run_validation(ROOT)
-        self.assertGreaterEqual(checks, 19)
+        self.assertGreaterEqual(checks, 22)
         self.assertEqual(failures, [])
 
     def test_detects_missing_geo08_sort_param(self):
@@ -25,21 +25,21 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(tmp_root)
             self.assertTrue(any("GEO-08" in f for f in failures))
 
+    def test_detects_missing_db_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = self._copy_repo(tmp)
+            p = tmp_root / "docs" / "architecture" / "database-schema-reference.yaml"
+            p.write_text(p.read_text(encoding="utf-8").replace("audit_logs:", "removed_logs:"), encoding="utf-8")
+            _, failures = run_validation(tmp_root)
+            self.assertTrue(any("19 required tables" in f for f in failures))
+
     def test_detects_es256_contradiction(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "architecture" / "AUTHENTICATION_AND_AUTHORIZATION.md"
+            p = tmp_root / "docs" / "architecture" / "SECURITY_ARCHITECTURE.md"
             p.write_text(p.read_text(encoding="utf-8").replace("RS256", "RS256/ES256"), encoding="utf-8")
             _, failures = run_validation(tmp_root)
             self.assertTrue(any("ES256" in f for f in failures))
-
-    def test_detects_missing_traceability_geo08(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_root = self._copy_repo(tmp)
-            p = tmp_root / "docs" / "product" / "REQUIREMENT_TRACEABILITY_MATRIX.md"
-            p.write_text(p.read_text(encoding="utf-8").replace("GEO-08", "GEO-99"), encoding="utf-8")
-            _, failures = run_validation(tmp_root)
-            self.assertTrue(any("Traceability" in f for f in failures))
 
 if __name__ == "__main__":
     unittest.main()

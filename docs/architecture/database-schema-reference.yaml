@@ -1,0 +1,79 @@
+version: 1.0.0
+srid: 4326
+tables:
+  user_profiles:
+    pk: id
+    columns: [id, firebase_uid, email, display_name, account_status, preferred_area_id, created_at, updated_at, deleted_at]
+  roles:
+    pk: id
+    columns: [id, name]
+  user_roles:
+    pk: [user_id, role_id]
+    fks: [user_profiles.id, roles.id]
+    columns: [user_id, role_id, assigned_by, assigned_at]
+  refresh_tokens:
+    pk: id
+    fks: [user_profiles.id]
+    columns: [id, user_id, family_id, token_hash, expires_at, revoked_at, replaced_by_token_id, created_at]
+  email_otp_challenges:
+    pk: id
+    columns: [id, email, otp_hash, attempts, expires_at, consumed_at, created_at]
+  pilot_areas:
+    pk: id
+    spatial_index: boundary
+    columns: [id, slug, name, city, boundary, is_active, created_at]
+  roads:
+    pk: id
+    fks: [pilot_areas.id]
+    spatial_index: geometry
+    columns: [id, pilot_area_id, osm_way_id, name, highway_type, geometry, last_synced_at]
+  road_segments:
+    pk: id
+    fks: [roads.id]
+    spatial_index: geometry
+    columns: [id, road_id, geometry, length_meters, footpath_status, accessibility_status, last_updated_at]
+  pedestrian_segments:
+    pk: id
+    fks: [road_segments.id]
+    spatial_index: geometry
+    columns: [id, road_segment_id, side, surface, width_meters, kerb_type, tactile_paving, lit, geometry]
+  crossings:
+    pk: id
+    fks: [road_segments.id]
+    spatial_index: geometry
+    columns: [id, road_segment_id, osm_node_id, crossing_type, tactile_paving, kerb, geometry]
+  infrastructure_observations:
+    pk: id
+    fks: [road_segments.id, data_sources.id]
+    columns: [id, road_segment_id, source_id, attribute, value, confidence, observed_at]
+  user_reports:
+    pk: id
+    fks: [user_profiles.id, pilot_areas.id, road_segments.id]
+    spatial_index: location
+    columns: [id, user_id, pilot_area_id, road_segment_id, category, description, status, location, created_at, updated_at]
+  report_media:
+    pk: id
+    fks: [user_reports.id]
+    columns: [id, report_id, cloudinary_public_id, secure_url, mime_type, size_bytes, created_at]
+  report_status_history:
+    pk: id
+    fks: [user_reports.id]
+    columns: [id, report_id, from_status, to_status, changed_by, reason, created_at]
+  moderation_actions:
+    pk: id
+    fks: [user_reports.id, user_profiles.id]
+    columns: [id, report_id, moderator_id, action, reason, created_at]
+  data_sources:
+    pk: id
+    columns: [id, name, license, base_url, is_active, created_at]
+  collection_runs:
+    pk: id
+    fks: [data_sources.id, pilot_areas.id]
+    columns: [id, source_id, pilot_area_id, status, records_processed, started_at, finished_at, error_summary]
+  data_quality_metrics:
+    pk: id
+    fks: [pilot_areas.id, collection_runs.id]
+    columns: [id, pilot_area_id, collection_run_id, total_segments, mapped_footpath_pct, mapped_crossing_count, computed_at]
+  audit_logs:
+    pk: id
+    columns: [id, actor_id, action, target_type, target_id, metadata, ip_address, created_at]

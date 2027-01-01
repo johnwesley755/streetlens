@@ -1,5 +1,4 @@
 import pathlib
-import re
 import sys
 import yaml
 
@@ -10,6 +9,13 @@ REQUIRED_SKILLS = [
     "streetlens-firebase-auth", "streetlens-jwt-security", "streetlens-neon-postgres",
     "streetlens-cloudinary", "streetlens-api-contract", "streetlens-geospatial-data",
     "streetlens-security-privacy", "streetlens-testing", "streetlens-admin-web",
+]
+
+REQUIRED_TABLES = [
+    "user_profiles", "roles", "user_roles", "refresh_tokens", "email_otp_challenges",
+    "pilot_areas", "roads", "road_segments", "pedestrian_segments", "crossings",
+    "infrastructure_observations", "user_reports", "report_media", "report_status_history",
+    "moderation_actions", "data_sources", "collection_runs", "data_quality_metrics", "audit_logs",
 ]
 
 TYPED_PAGINATION = [
@@ -60,16 +66,23 @@ def run_validation(root: pathlib.Path = ROOT) -> tuple[int, list[str]]:
     check("Protected operations declare x-required-roles", len(missing_sec) == 0, str(missing_sec))
     check("Protected operations declare 401 and 403", len(missing_401_403) == 0, str(missing_401_403))
     check("Typed pagination schemas present", all(s in schemas for s in TYPED_PAGINATION))
-    check("Typed GeoJSON schemas present", all(s in schemas for s in ["GeoJsonFeature", "GeoJsonGeometry", "GeoJsonProperties", "GeoJsonFeatureCollection"]))
+    check("Typed GeoJSON schemas present", all(s in schemas for s in ["GeoJsonPosition", "GeoJsonPoint", "GeoJsonLineString", "GeoJsonPolygon", "GeoJsonFeature", "GeoJsonFeatureCollection"]))
+    check("StreetDetailResponse schema present", "StreetDetailResponse" in schemas)
+    check("ModerationReportResponse has mediaUrls", "mediaUrls" in str(schemas.get("ModerationReportResponse", {})))
 
     geo08 = paths.get("/areas/{slug}/streets", {}).get("get", {})
     geo08_params = [p.get("name") for p in geo08.get("parameters", [])]
     check("GEO-08 /areas/{slug}/streets has sort parameter", "sort" in geo08_params, str(geo08_params))
 
+    db_ref = yaml.safe_load((root / "docs" / "architecture" / "database-schema-reference.yaml").read_text(encoding="utf-8"))
+    db_tables = db_ref.get("tables", {})
+    check("All 19 required tables in database-schema-reference.yaml", all(t in db_tables for t in REQUIRED_TABLES))
+
     auth_txt = (root / "docs" / "architecture" / "AUTHENTICATION_AND_AUTHORIZATION.md").read_text(encoding="utf-8")
-    check("Auth uses RS256 without ES256 contradiction", "RS256" in auth_txt and "ES256" not in auth_txt)
-    check("Auth uses HMAC-SHA-256 without BCrypt contradiction", "HMAC-SHA-256" in auth_txt and "BCrypt" not in auth_txt)
-    check("Auth uses shared streetlens-api audience", "aud=streetlens-api" in auth_txt)
+    sec_txt = (root / "docs" / "architecture" / "SECURITY_ARCHITECTURE.md").read_text(encoding="utf-8")
+    check("Auth & Security use RS256 without ES256", "RS256" in auth_txt and "ES256" not in auth_txt and "ES256" not in sec_txt)
+    check("Auth uses HMAC-SHA-256 without BCrypt", "HMAC-SHA-256" in auth_txt and "BCrypt" not in auth_txt)
+    check("Auth & Security use shared streetlens-api audience", "aud=streetlens-api" in auth_txt and "aud=streetlens-api" in sec_txt)
 
     trace_txt = (root / "docs" / "product" / "REQUIREMENT_TRACEABILITY_MATRIX.md").read_text(encoding="utf-8")
     check("Traceability includes GEO-08", "GEO-08" in trace_txt)
