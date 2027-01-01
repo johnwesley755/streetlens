@@ -210,5 +210,41 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("wheelchair_access" in f for f in failures))
 
+    def test_detects_global_unique_on_roads_osm_way_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "osm_way_id: { type: bigint, nullable: true }",
+                         "osm_way_id: { type: bigint, nullable: true, unique: true }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("roads uses composite UNIQUE" in f for f in failures))
+
+    def test_detects_nullable_crossings_pilot_area_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "  crossings:\n    purpose: Pedestrian crossing nodes extracted from OSM with direct pilot_area_id ownership (even when road_segment_id is NULL).\n    primary_key: [id]\n    unique_constraints:\n      - { name: uq_crossings_pilot_area_osm_node, columns: [pilot_area_id, osm_node_id] }\n    columns:\n      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }\n      pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }",
+                         "  crossings:\n    purpose: Pedestrian crossing nodes extracted from OSM with direct pilot_area_id ownership (even when road_segment_id is NULL).\n    primary_key: [id]\n    unique_constraints:\n      - { name: uq_crossings_pilot_area_osm_node, columns: [pilot_area_id, osm_node_id] }\n    columns:\n      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }\n      pilot_area_id: { type: uuid, nullable: true, fk: pilot_areas.id, on_delete: RESTRICT }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("crossings has non-null pilot_area_id" in f for f in failures))
+
+    def test_detects_missing_crossings_composite_unique(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "- { name: uq_crossings_pilot_area_osm_node, columns: [pilot_area_id, osm_node_id] }",
+                         "- { name: uq_crossings_osm_node, columns: [osm_node_id] }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("crossings uses composite UNIQUE" in f for f in failures))
+
+    def test_detects_missing_pilot_area_slug_in_segment_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_COLLECTION_SPECIFICATION.md",
+                         "osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}",
+                         "osm:{osm_way_id}:seg:{geom_hash12}")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("pilot_area_slug" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()

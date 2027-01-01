@@ -232,9 +232,15 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     # Idempotency keys, is_active across all 4 OSM tables, unique OSM IDs & timestamp separation
     check("All 4 OSM tables (roads, road_segments, pedestrian_segments, crossings) have is_active",
           all("is_active" in db_tables.get(t, {}).get("columns", {}) for t in ["roads", "road_segments", "pedestrian_segments", "crossings"]))
-    check("Unique OSM identifiers (roads.osm_way_id, crossings.osm_node_id)",
-          db_tables.get("roads", {}).get("columns", {}).get("osm_way_id", {}).get("unique") is True and
-          db_tables.get("crossings", {}).get("columns", {}).get("osm_node_id", {}).get("unique") is True)
+    roads_uqs = [uc.get("columns", []) for uc in db_tables.get("roads", {}).get("unique_constraints", [])]
+    cross_uqs = [uc.get("columns", []) for uc in db_tables.get("crossings", {}).get("unique_constraints", [])]
+    check("roads uses composite UNIQUE (pilot_area_id, osm_way_id) without global unique",
+          ["pilot_area_id", "osm_way_id"] in roads_uqs and db_tables.get("roads", {}).get("columns", {}).get("osm_way_id", {}).get("unique") is not True)
+    cross_pa = db_tables.get("crossings", {}).get("columns", {}).get("pilot_area_id", {})
+    check("crossings has non-null pilot_area_id FK -> pilot_areas.id",
+          cross_pa.get("nullable") is False and cross_pa.get("fk") == "pilot_areas.id" and cross_pa.get("on_delete") == "RESTRICT")
+    check("crossings uses composite UNIQUE (pilot_area_id, osm_node_id) without global unique",
+          ["pilot_area_id", "osm_node_id"] in cross_uqs and db_tables.get("crossings", {}).get("columns", {}).get("osm_node_id", {}).get("unique") is not True)
     check("road_segments.wheelchair_access defaults to not_mapped",
           db_tables.get("road_segments", {}).get("columns", {}).get("wheelchair_access", {}).get("default") == "'not_mapped'")
     check("DB YAML defines deterministic segment keys and source_modified_at",
@@ -293,7 +299,15 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md has full screen specs (11 screens)", all(k in admin_ux_txt for k in ["Admin Login", "Moderator Dashboard", "Pending Report Queue", "Report Review", "Media Preview", "Collection Run History", "Data Quality Dashboard", "Audit Log Browser", "User Role Management"]))
     check("DATA_QUALITY_RULES separates evidence & freshness with 90/180 thresholds", "90 days" in dq_txt and "180 days" in dq_txt and "Freshness State" in dq_txt and "source_modified_at" in dq_txt and "outdated" not in dq_txt.lower())
     check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags, sidewalk:left/right, and idempotency keys", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "sidewalk:left", "sidewalk:right", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline", "source_segment_key", "source_ped_key", "geom_hash12"]))
-    check("DATA_COLLECTION_SPECIFICATION requires complete snapshot before deactivation", "complete, successfully validated snapshot" in dc_txt and "Overpass timeout" in dc_txt and "HTTP `429`" in dc_txt)
+    check("DATA_COLLECTION_SPECIFICATION scopes segment key by pilot_area_slug & handles collisions",
+          "osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}" in dc_txt and ":c2" in dc_txt and "lexicographically smallest `slug`" in dc_txt)
+    check("DATA_COLLECTION_SPECIFICATION requires complete snapshot before deactivation", "complete, successfully validated snapshot" in dc_txt and "Four mandatory conditions" in dc_txt and "Overpass timeout" in dc_txt and "HTTP `429`" in dc_txt and "truncated response" in dc_txt)
+    check("DATABASE_DESIGN, DATA_FLOW, and skills align on composite UNIQUE pilot-area ownership",
+          "UNIQUE (pilot_area_id, osm_way_id)" in db_md and
+          "UNIQUE (pilot_area_id, osm_node_id)" in db_md and
+          "UNIQUE (pilot_area_id, osm_way_id)" in (root / "docs" / "architecture" / "DATA_FLOW_AND_INTEGRATION.md").read_text(encoding="utf-8") and
+          "UNIQUE (pilot_area_id, osm_way_id)" in (root / ".agent" / "skills" / "streetlens-geospatial-data" / "SKILL.md").read_text(encoding="utf-8") and
+          "UNIQUE (pilot_area_id, osm_way_id)" in (root / ".agent" / "skills" / "streetlens-neon-postgres" / "SKILL.md").read_text(encoding="utf-8"))
     check("DATA_COLLECTION_SPECIFICATION normalizes wheelchair=limited to unknown (not conflicting)", "limited` -> `wheelchair_access='limited'`, `accessibility_status='unknown'`" in dc_txt and "limited` -> `conflicting`" not in dc_txt)
     check("Auth permission matrix marks GET /reports/{id} owner-only for moderators/admins", "Owner only (use `MOD-02` for review)" in auth_md)
 

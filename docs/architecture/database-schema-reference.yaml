@@ -85,12 +85,14 @@ tables:
       - { name: idx_pilot_areas_boundary_gist, columns: [boundary], type: gist }
 
   roads:
-    purpose: Top-level OSM road ways scoped to a pilot area.
+    purpose: Area-clipped OSM road ways scoped to a single pilot area (composite unique prevents silent area reassignment).
     primary_key: [id]
+    unique_constraints:
+      - { name: uq_roads_pilot_area_osm_way, columns: [pilot_area_id, osm_way_id] }
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
       pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }
-      osm_way_id: { type: bigint, nullable: true, unique: true }
+      osm_way_id: { type: bigint, nullable: true }
       name: { type: varchar(255), nullable: true }
       highway_type: { type: varchar(64), nullable: false }
       geometry: { type: "geometry(LineString, 4326)", nullable: false, srid: 4326 }
@@ -138,18 +140,22 @@ tables:
       - { name: idx_ped_segments_geometry_gist, columns: [geometry], type: gist }
 
   crossings:
-    purpose: Pedestrian crossing nodes extracted from OSM.
+    purpose: Pedestrian crossing nodes extracted from OSM with direct pilot_area_id ownership (even when road_segment_id is NULL).
     primary_key: [id]
+    unique_constraints:
+      - { name: uq_crossings_pilot_area_osm_node, columns: [pilot_area_id, osm_node_id] }
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      pilot_area_id: { type: uuid, nullable: false, fk: pilot_areas.id, on_delete: RESTRICT }
       road_segment_id: { type: uuid, nullable: true, fk: road_segments.id, on_delete: SET NULL }
-      osm_node_id: { type: bigint, nullable: true, unique: true }
+      osm_node_id: { type: bigint, nullable: true }
       crossing_type: { type: varchar(32), nullable: false, default: "'unknown'" }
       tactile_paving: { type: varchar(24), nullable: false, default: "'unknown'", check: "tactile_paving IN ('present','absent','unknown','not_mapped','conflicting')" }
       kerb: { type: varchar(32), nullable: false, default: "'unknown'" }
       geometry: { type: "geometry(Point, 4326)", nullable: false, srid: 4326 }
       is_active: { type: boolean, nullable: false, default: true }
     indexes:
+      - { name: idx_crossings_pilot_area, columns: [pilot_area_id], type: btree }
       - { name: idx_crossings_road_segment, columns: [road_segment_id], type: btree }
       - { name: idx_crossings_geometry_gist, columns: [geometry], type: gist }
 

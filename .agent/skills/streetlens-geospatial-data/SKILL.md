@@ -33,8 +33,8 @@ Provide day-one baseline pedestrian infrastructure data for the 5 OMR pilot area
 3. Save raw JSON artifacts locally (gitignored) and retain original tags in `infrastructure_observations` distinguishing `source_modified_at` (OSM element timestamp, NOT field inspection), `retrieved_at`, and nullable `observed_at` (actual field observation only).
 4. Normalize tags honestly (`unknown`/`not_mapped` for missing tags; never `absent`). `wheelchair=yes`->`yes`/`present`, `limited`->`limited`/`unknown` (never `conflicting`), `no`->`no`/`absent`, missing->`not_mapped`/`not_mapped`.
 5. Validate/repair geometries (`shapely.is_valid` / `make_valid`); skip unrepairable rows with logs.
-6. Split road segments with canonicalized geometry-hash `source_segment_key` (`osm:{way_id}:seg:{geom_hash12}`, resilient to attribute splits & reversed direction), derive `side` with `source_ped_key`, extract `crossings` (`Point` within 15m snap).
-7. Idempotent `ON CONFLICT` upsert per area in a single transaction; mark vanished `roads`, `road_segments`, `pedestrian_segments`, and `crossings` as `is_active = false` **only after a complete, validated area snapshot** (never on timeout/`429`/`5xx`/partial response); record `collection_runs` (`partial` if any area fails).
+6. Clip multi-area ways to `pilot_areas.boundary`, assign direct `pilot_area_id` to `crossings` (smallest `slug` tie-break on shared boundaries, even when `road_segment_id IS NULL`), build area-scoped `source_segment_key = osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}` (with full-string collision check + `:c2` suffix) and `source_ped_key`.
+7. Upsert per area with composite `UNIQUE (pilot_area_id, osm_way_id)` and `(pilot_area_id, osm_node_id)` in one transaction; soft-deactivate vanished rows **only for that `pilot_area_id` and only after all 4 complete-snapshot gate conditions pass** (never on timeout/`429`/`5xx`/truncated response/failed geometry validation); record `collection_runs` (`partial` if any area fails).
 8. Compute `data_quality_metrics.mapped_footpath_pct` (excluding `unknown`/`not_mapped` from numerator).
 
 ## Security & Privacy Constraints
