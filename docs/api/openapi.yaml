@@ -345,6 +345,77 @@ components:
       required: [roles]
       properties:
         roles: { type: array, items: { type: string, enum: [user, moderator, admin] } }
+    NotificationEventType:
+      type: string
+      enum:
+        - report_submitted
+        - report_approved
+        - report_rejected
+        - report_flagged
+        - report_resolved
+        - report_expired
+    DeviceRegistrationRequest:
+      type: object
+      required: [fcmToken, platform]
+      properties:
+        fcmToken: { type: string, minLength: 16, maxLength: 4096 }
+        platform: { type: string, enum: [android, ios] }
+        appVersion: { type: string, maxLength: 32, nullable: true }
+        permissionStatus: { type: string, enum: [granted, denied, unknown], default: unknown }
+    DeviceRegistrationResponse:
+      type: object
+      required: [id, platform, permissionStatus, isActive, lastSeenAt]
+      description: 'Never returns raw fcmToken or HMAC fingerprint.'
+      properties:
+        id: { type: string, format: uuid }
+        platform: { type: string, enum: [android, ios] }
+        appVersion: { type: string, nullable: true }
+        permissionStatus: { type: string, enum: [granted, denied, unknown] }
+        isActive: { type: boolean }
+        lastSeenAt: { type: string, format: date-time }
+    NotificationResponse:
+      type: object
+      required: [id, eventType, title, body, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        reportId: { type: string, format: uuid, nullable: true }
+        eventType: { $ref: '#/components/schemas/NotificationEventType' }
+        title: { type: string, maxLength: 120 }
+        body: { type: string, maxLength: 500 }
+        readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    PaginatedNotificationsResponse:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/NotificationResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    UnreadCountResponse:
+      type: object
+      required: [unreadCount]
+      properties:
+        unreadCount: { type: integer, minimum: 0 }
+    MarkAllReadResponse:
+      type: object
+      required: [updatedCount]
+      properties:
+        updatedCount: { type: integer, minimum: 0 }
+    NotificationPreferencesResponse:
+      type: object
+      required: [pushEnabled, emailReportsEnabled, updatedAt]
+      description: 'Both preferences default to false (explicit opt-in). OTP/security emails are mandatory and cannot be disabled.'
+      properties:
+        pushEnabled: { type: boolean }
+        emailReportsEnabled: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+    NotificationPreferencesUpdateRequest:
+      type: object
+      properties:
+        pushEnabled: { type: boolean }
+        emailReportsEnabled: { type: boolean }
     PaginatedStreetsResponse:
       type: object
       required: [content, page, size, totalElements, totalPages]
@@ -909,5 +980,122 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UserRoleUpdateRequest' } } } }
       responses:
         '200': { description: Roles updated, content: { application/json: { schema: { $ref: '#/components/schemas/UserRolesResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /notifications/devices:
+    post:
+      operationId: notifRegisterDevice
+      tags: [Notifications]
+      summary: Register or refresh own FCM device registration
+      description: Registers an FCM token for the authenticated caller using a keyed HMAC-SHA-256 fingerprint and AES-256-GCM encryption at rest. Does not silently reassign a token bound to another active account (returns 409 DEVICE_TOKEN_CONFLICT; prior account must detach on logout). Never accepts client userId.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DeviceRegistrationRequest' } } } }
+      responses:
+        '200': { description: Existing own device registration refreshed, content: { application/json: { schema: { $ref: '#/components/schemas/DeviceRegistrationResponse' } } } }
+        '201': { description: New device registration created, content: { application/json: { schema: { $ref: '#/components/schemas/DeviceRegistrationResponse' } } } }
+        '400': { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Token bound to another active account (DEVICE_TOKEN_CONFLICT), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /notifications/devices/{id}:
+    delete:
+      operationId: notifDeleteDevice
+      tags: [Notifications]
+      summary: Unregister own device
+      description: Revokes an owned device registration, clears encrypted FCM token ciphertext, and cancels pending deliveries for that device.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Device unregistered }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { description: Device registration not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /notifications:
+    get:
+      operationId: notifList
+      tags: [Notifications]
+      summary: List own persistent in-app notifications
+      description: Returns paginated notification history owned by the authenticated caller from PostgreSQL (source of truth).
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
+        - { name: unreadOnly, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Notifications page, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedNotificationsResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /notifications/unread-count:
+    get:
+      operationId: notifUnreadCount
+      tags: [Notifications]
+      summary: Get own unread notification count
+      description: Returns the caller's unread persistent notification count for the mobile bell badge.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      responses:
+        '200': { description: Unread count, content: { application/json: { schema: { $ref: '#/components/schemas/UnreadCountResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /notifications/{id}/read:
+    patch:
+      operationId: notifMarkRead
+      tags: [Notifications]
+      summary: Mark own notification as read
+      description: Idempotently sets readAt on a single notification owned by the authenticated caller.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Notification marked read, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { description: Notification not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /notifications/read-all:
+    post:
+      operationId: notifMarkAllRead
+      tags: [Notifications]
+      summary: Mark all own notifications as read
+      description: Marks all unread persistent notifications belonging to the authenticated caller as read.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      responses:
+        '200': { description: All unread notifications marked read, content: { application/json: { schema: { $ref: '#/components/schemas/MarkAllReadResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /users/me/notification-preferences:
+    get:
+      operationId: notifGetPreferences
+      tags: [Notifications]
+      summary: Get own notification preferences
+      description: Returns the caller's opt-in push and report lifecycle email preferences (both default false). OTP/security emails cannot be disabled.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      responses:
+        '200': { description: Notification preferences, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationPreferencesResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    patch:
+      operationId: notifUpdatePreferences
+      tags: [Notifications]
+      summary: Update own notification preferences
+      description: Updates opt-in pushEnabled and/or emailReportsEnabled flags for the authenticated caller. Mandatory OTP/security emails are unaffected.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationPreferencesUpdateRequest' } } } }
+      responses:
+        '200': { description: Updated notification preferences, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationPreferencesResponse' } } } }
+        '400': { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

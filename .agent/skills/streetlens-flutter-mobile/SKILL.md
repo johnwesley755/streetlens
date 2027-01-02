@@ -5,7 +5,7 @@ description: Design and build the StreetLens Flutter Material 3 mobile app with 
 # StreetLens Flutter Mobile Skill
 
 ## Activation Conditions
-Load when specifying or (after Phase 3 approval) building `apps/mobile` screens (`S-01`..`S-10`), widgets, Riverpod providers, GoRouter routes, Dio clients, or local caching.
+Load when specifying or (after Phase 3 approval) building `apps/mobile` screens (`S-01`..`S-12`), widgets, Riverpod providers, GoRouter routes, Dio clients, FCM push handling, or local caching.
 
 ## Purpose & Scope
 Deliver a genuine, native, outdoor-legible Android-first (iOS-compatible) Flutter application matching `docs/ux/MOBILE_SCREEN_SPECIFICATIONS.md` and `docs/ux/DESIGN_SYSTEM.md`.
@@ -23,7 +23,8 @@ Deliver a genuine, native, outdoor-legible Android-first (iOS-compatible) Flutte
 - `docs/api/openapi.yaml`
 
 ## Technology & Architecture Rules
-- Flutter, Dart, Material 3, Riverpod, GoRouter, Dio, `flutter_map` (with `"© OpenStreetMap contributors"` attribution), `flutter_secure_storage`, `firebase_auth`, `google_sign_in`.
+- Flutter, Dart, Material 3, Riverpod, GoRouter, Dio, `flutter_map` (with `"© OpenStreetMap contributors"` attribution), `flutter_secure_storage`, `firebase_auth`, `google_sign_in`, `firebase_messaging`, `flutter_local_notifications`.
+- **FCM & Notifications UX (`S-11`, `S-12`):** Contextual Android 13+ (`POST_NOTIFICATIONS`) and iOS/APNs permission prompt **only** on opt-in (`pushEnabled` defaults `false`; bell hidden for Guests). Use notification + minimal `data` payload (`notificationId`, `eventType`, `reportId`) for system-managed background/terminated display (zero duplicate local notifications); show one local notification on foreground `onMessage`; route `getInitialMessage()` / `onMessageOpenedApp` taps to `/reports/:id` through the GoRouter auth guard. Register/refresh via `POST /notifications/devices` (`onTokenRefresh`); handle `409 DEVICE_TOKEN_CONFLICT`; detach device and wipe local notification cache on logout/account switch.
 - No API calls or auth logic inside widget `build()` methods.
 - Guest browsing (`S-04`..`S-07`) must work without login or GPS using `GEO-08` (`GET /api/v1/areas/{slug}/streets`).
 
@@ -37,7 +38,7 @@ Deliver a genuine, native, outdoor-legible Android-first (iOS-compatible) Flutte
 
 ## Security & Privacy Constraints
 - Store RS256 Access JWT and opaque Refresh Token solely in `flutter_secure_storage`.
-- Zero secrets in Flutter (no Firebase service account, RSA private key, `OTP_HMAC_SECRET`, Neon DB URL, or `CLOUDINARY_API_SECRET`).
+- Zero secrets in Flutter (no Firebase service account, RSA private key, `OTP_HMAC_SECRET`, `BREVO_API_KEY`, encryption keys, Neon DB URL, or `CLOUDINARY_API_SECRET`).
 - Never send Firebase ID token on regular business API calls.
 
 ## Failure & Edge Cases

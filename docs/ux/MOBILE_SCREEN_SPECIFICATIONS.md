@@ -1,4 +1,4 @@
-# StreetLens — Mobile Screen-by-Screen Specifications (`S-01`..`S-10`)
+# StreetLens — Mobile Screen-by-Screen Specifications (`S-01`..`S-12`)
 
 **Stack:** Flutter, Dart, Material 3, Riverpod, GoRouter, Dio (central `AuthInterceptor`), `flutter_map`, `flutter_secure_storage`, Firebase Auth (Google Sign-In).
 
@@ -102,4 +102,18 @@
 - **Purpose / Role:** Manage display name, preferred area, logout, or delete account (Authenticated User).
 - **APIs:** `GET /api/v1/users/me` (`USR-01`), `PATCH /api/v1/users/me` (`USR-02`), `DELETE /api/v1/users/me` (`USR-03`), `POST /api/v1/auth/logout` (`AUTH-06`), `POST /api/v1/auth/logout-all` (`AUTH-07`).
 - **States:** Loading, Validation, Confirmation dialog (Logout & Delete Account), Error, Offline.
-- **Acceptance Criteria:** Logout revokes refresh token family, clears `flutter_secure_storage`, signs out Firebase, routes to `/explore`.
+- **Acceptance Criteria:** Logout unregisters device (`DELETE /api/v1/notifications/devices/{id}`), revokes refresh token family, clears `flutter_secure_storage` and local notification cache, signs out Firebase, routes to `/explore`. Link to Notification Settings (`S-12` `/profile/notifications`).
+
+## S-11: Notifications Centre (`/notifications`)
+- **Purpose / Role:** Persistent PostgreSQL-backed in-app notification history and unread badge target (Authenticated User; bell icon on `S-04`/`S-09` hidden for Guests).
+- **APIs:** `GET /api/v1/notifications?page=0&size=20&unreadOnly=false` (`NTF-03`), `GET /api/v1/notifications/unread-count` (`NTF-04`), `PATCH /api/v1/notifications/{id}/read` (`NTF-05`), `POST /api/v1/notifications/read-all` (`NTF-06`).
+- **Components & Actions:** Paginated/lazy list, distinct unread (bold + `#0D6EFD` dot) vs read visual states, pull-to-refresh, `"Mark all read"`, tap marks read and deep-links to `/reports/:id` via auth guard.
+- **Push Tap & Display Contract:** Notification + minimal data payload (`notificationId`, `eventType`, `reportId`) for system-managed background/terminated display (zero duplicate local display); foreground `onMessage` displays one local notification (`flutter_local_notifications`) and refreshes badge; `getInitialMessage()` / `onMessageOpenedApp` route to `/reports/:id`.
+- **States:** Loading (skeleton), Empty (`"No notifications yet"`), Error (retry), Offline (cached read-only + stale banner).
+- **Acceptance Criteria:** Fully usable when FCM is denied or unavailable; local notification cache wiped on logout/account switch.
+
+## S-12: Notification Settings (`/profile/notifications`)
+- **Purpose / Role:** Manage explicit opt-in push and report lifecycle email preferences (Authenticated User).
+- **APIs:** `GET /api/v1/users/me/notification-preferences` (`NTF-07`), `PATCH /api/v1/users/me/notification-preferences` (`NTF-08`), `POST /api/v1/notifications/devices` (`NTF-01`), `DELETE /api/v1/notifications/devices/{id}` (`NTF-02`).
+- **Components & Rules:** Toggle for **Push Notifications** (default `false`; triggers contextual Android 13+ `POST_NOTIFICATIONS` / iOS APNs permission **only** when toggled ON — never on first launch or Guest mode), toggle for **Report Status Emails** (default `false`), static notice explaining mandatory OTP/security emails cannot be disabled.
+- **States:** Permission-denied card with link to OS App Settings, Loading, Error retry, Offline notice, `409 DEVICE_TOKEN_CONFLICT` prompt instructing prior account sign-out/detach.

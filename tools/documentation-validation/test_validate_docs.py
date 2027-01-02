@@ -406,7 +406,7 @@ class TestDocumentationValidator(unittest.TestCase):
     def test_detects_stale_sec08_in_implementation_roadmap(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = self._copy_repo(tmp)
-            self._mutate(r, "docs/implementation/IMPLEMENTATION_ROADMAP.md", "`SEC-01`..`SEC-13`", "`SEC-01`..`SEC-08`")
+            self._mutate(r, "docs/implementation/IMPLEMENTATION_ROADMAP.md", "`SEC-01`..`SEC-18`", "`SEC-01`..`SEC-08`")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("IMPLEMENTATION_ROADMAP" in f for f in failures))
 
@@ -499,6 +499,85 @@ class TestDocumentationValidator(unittest.TestCase):
                          "enum: [pending, approved, rejected, flagged, resolved, expired, withdrawn]")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("all 8 report states" in f for f in failures))
+
+    def test_detects_missing_notification_deliveries_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "  notification_deliveries:\n",
+                         "  removed_deliveries:\n")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("26 required tables" in f for f in failures))
+
+    def test_detects_push_enabled_default_true(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "push_enabled: { type: boolean, nullable: false, default: false }",
+                         "push_enabled: { type: boolean, nullable: false, default: true }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("notification_preferences defaults" in f for f in failures))
+
+    def test_detects_missing_ntf01_device_token_conflict_409(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml",
+                         "Token bound to another active account (DEVICE_TOKEN_CONFLICT)",
+                         "Token conflict")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("DEVICE_TOKEN_CONFLICT" in f for f in failures))
+
+    def test_detects_smtp_host_reintroduced_in_env_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, ".env.example",
+                         "BREVO_API_KEY=replace-with-brevo-api-key",
+                         "BREVO_API_KEY=replace-with-brevo-api-key\nSMTP_HOST=smtp.example.com")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("SMTP_*" in f for f in failures))
+
+    def test_detects_push_notifications_moved_back_to_post_mvp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/product/MVP_SCOPE.md",
+                         "offline map tile caching",
+                         "push notifications, offline map tile caching")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("Post-MVP" in f for f in failures))
+
+    def test_detects_missing_unregistered_invalid_argument_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, ".agent/skills/streetlens-firebase-auth/SKILL.md",
+                         "inspect `INVALID_ARGUMENT` payload errors before touching device rows",
+                         "deactivate token immediately on any error")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("UNREGISTERED" in f for f in failures))
+
+    def test_detects_missing_email_outbox_idempotency_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         'idempotency_key: { type: uuid, nullable: false, unique: true',
+                         'idempotency_key: { type: uuid, nullable: false, unique: false')
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("idempotency_key" in f for f in failures))
+
+    def test_detects_missing_v6_in_database_design(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/DATABASE_DESIGN.md",
+                         "V6__notifications_and_devices.sql",
+                         "V99__removed.sql")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("DATABASE_DESIGN.md covers 26 tables" in f for f in failures))
+
+    def test_detects_forbidden_sql_migration_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            (r / "V6__notifications_and_devices.sql").write_text("-- forbidden", encoding="utf-8")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("SQL migration" in f for f in failures))
 
 if __name__ == "__main__":
     unittest.main()

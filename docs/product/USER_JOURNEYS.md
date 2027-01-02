@@ -58,5 +58,12 @@ All API calls in these journeys match `docs/api/openapi.yaml`.
 6. Only `approved` reports appear publicly on `GET /api/v1/map/geojson` and `GET /api/v1/streets/{id}`.
 
 ## Journey 7: User Logs Out or Deletes Account
-1. **Logout:** User taps "Log Out" in Profile (`S-10`) -> confirms -> Flutter calls `POST /api/v1/auth/logout` (revoking current refresh token family), clears `flutter_secure_storage`, signs out of Firebase, and routes to `/explore` in Guest mode.
-2. **Account Deletion:** User taps "Delete Account" -> confirms -> Flutter calls `DELETE /api/v1/users/me` -> backend soft-deletes/anonymizes `user_profiles`, revokes all refresh tokens, removes Firebase identity if present, writes `audit_logs` -> Flutter clears storage and routes to `/explore`.
+1. **Logout:** User taps "Log Out" in Profile (`S-10`) -> confirms -> Flutter unregisters the current device (`DELETE /api/v1/notifications/devices/{id}`), calls `POST /api/v1/auth/logout` (revoking current refresh token family), clears `flutter_secure_storage` and local notification cache, signs out of Firebase, and routes to `/explore` in Guest mode.
+2. **Account Deletion:** User taps "Delete Account" -> confirms -> Flutter calls `DELETE /api/v1/users/me` -> backend soft-deletes/anonymizes `user_profiles`, revokes all refresh tokens, explicitly revokes/clears `device_registrations`, resets `notification_preferences`, deletes `notifications`, scrubs `email_outbox.payload_json` and cancels pending jobs (`skipped`), writes `audit_logs`, and deletes Firebase identity **after commit** -> Flutter clears storage and routes to `/explore`.
+
+## Journey 8: User Receives Report Updates & Manages Notification Preferences
+1. After signing in (or submitting a first report), an authenticated user may opt into push notifications on `S-12` (`/profile/notifications`) -> app requests contextual Android 13+/iOS notification permission -> registers token via `POST /api/v1/notifications/devices` and enables `pushEnabled` via `PATCH /api/v1/users/me/notification-preferences`. Guests never see login or notification permission prompts.
+2. Report status transitions (`RPT-08`, `MOD-03`..`MOD-07`) atomically create persistent `notifications` rows (owner `RPT-09` withdrawal does not).
+3. User taps bell badge on `S-04`/`S-09` -> opens `S-11` (`/notifications`, `GET /api/v1/notifications`), reads/marks one (`PATCH /api/v1/notifications/{id}/read`) or all (`POST /api/v1/notifications/read-all`), and taps an entry to deep-link to `/reports/:id`.
+4. If permission is denied or FCM is unavailable, in-app notification history continues working normally; `S-12` provides an OS Settings shortcut.
+5. Opt-in `emailReportsEnabled` triggers Brevo lifecycle emails via `email_outbox`; mandatory OTP/security emails are unaffected by preferences.

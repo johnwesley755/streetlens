@@ -9,12 +9,13 @@ StreetLens uses a decoupled 4-component architecture:
 
 ```mermaid
 flowchart LR
-    M["Flutter Mobile App\n(Android / iOS)"] -->|HTTPS + App JWT| API["Spring Boot 3.x API\n(Java 21 Modular Monolith)"]
+    M["Flutter Mobile App\n(Android / iOS)\nfirebase_messaging"] -->|HTTPS + App JWT| API["Spring Boot 3.x API\n(Java 21 ARM64 Monolith\n+ Outbox Workers)"]
     A["Web Admin\n(React + Vite)"] -->|HTTPS + App JWT| API
-    M -->|Google Sign-In| FB["Firebase Auth"]
-    API -->|Verify ID Token| FB
+    M -->|Google Sign-In| FB["Firebase Auth &\nFCM (Same Project)"]
+    API -->|Verify ID Token &\nFCM HTTP v1| FB
+    API -->|POST /v3/smtp/email\napi-key header| BREVO["Brevo\nTransactional API"]
     M -->|Signed Direct Upload| CLD["Cloudinary"]
-    API -->|Sign Upload| CLD
-    API -->|JPA / Flyway| DB[("Neon PostgreSQL + PostGIS")]
+    API -->|Sign & Verify Upload| CLD
+    API -->|JPA / Flyway| DB[("Neon PostgreSQL + PostGIS\n(External + Notifications)")]
     PY["Python Data Pipeline\n(OSMnx + GeoPandas)"] -->|Batch Upsert| DB
 ```

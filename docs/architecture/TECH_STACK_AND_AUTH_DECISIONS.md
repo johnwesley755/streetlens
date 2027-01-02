@@ -15,6 +15,9 @@
 | **Web Admin** | React + Vite + TypeScript (static SPA) | Admin screens inside mobile app | Cleaner mobile UX, smaller APK, efficient queue/review workflows. Node.js/npm used solely for frontend tooling. | Verified design |
 | **Media** | Cloudinary (backend-signed direct upload + server-side verification) | S3 + CloudFront, Backend-proxied upload | Automatic optimization and zero binary proxy load on Spring Boot. | `NEEDS VERIFICATION` (free-tier limits) |
 | **Data Pipeline** | Python 3.11+ (`osmnx`, `geopandas`, `shapely`, `httpx`, `pandas`, `psycopg`) | Java GeoTools | Mature geospatial ecosystem for OSM/Overpass and Shapely validation. | Verified design |
+| **Email Delivery** | **Brevo Transactional REST API** (`POST https://api.brevo.com/v3/smtp/email`, `api-key` header) | Generic SMTP, SMS OTP | 300 emails/day free quota (no card), `headers.idempotencyKey` (30-min TTL), sender/domain authentication (DKIM/DMARC), webhooks. | Verified (`2027-01-02`); domain purchase pending |
+| **Push & In-App Notifications** | Existing **Firebase project + FCM HTTP v1 (Admin SDK)** for delivery + **PostgreSQL** for persistent history & outboxes | Firestore/Realtime DB, Redis, RabbitMQ, legacy FCM keys | Reuses existing Firebase project; no extra queue cost; PostgreSQL remains source of truth. | Verified (`2027-01-02`) |
+| **Backend Hosting Candidate** | **OCI Always Free Ampere A1** (`ap-hyderabad-1` preferred candidate, ARM64 + Caddy) | Render *(rejected: inactivity sleep)*, Koyeb Free *(1h sleep)* | Only verified `$0/mo` always-on Java 21 candidate; card verification, capacity & 7-day idle reclamation apply. | `NEEDS VERIFICATION` (account/capacity) |
 
 ---
 
@@ -48,7 +51,8 @@
 ---
 
 ## 4. Email OTP Registration & Login Strategy
-- **Selected Channel:** **Backend-Controlled Email OTP** via transactional SMTP provider (avoids per-SMS costs and India DLT registration delays).
+- **Selected Channel:** **Backend-Controlled Email OTP** via **Brevo Transactional REST API** (`POST https://api.brevo.com/v3/smtp/email`, backend `api-key` header — replaces generic `SMTP_*` configuration; avoids per-SMS costs and India DLT registration delays).
+- **Delivery Design:** Bounded synchronous/non-leaking Brevo REST delivery (3s connect / 5s read timeout) so **raw OTPs never touch the database** (no plaintext or encrypted OTP outbox). Global daily quota ledger (`email_daily_usage`) tracks **all** sends (OTP + lifecycle) and reserves daily headroom for mandatory OTP/security emails within Brevo's 300/day free quota.
 - **Security Rules:**
   - 6-digit code generated via `java.security.SecureRandom`.
   - Stored as keyed **HMAC-SHA-256** using server-side `OTP_HMAC_SECRET` in `email_otp_challenges.otp_hash`.
@@ -58,6 +62,7 @@
   - 60-second resend cooldown per email.
   - Single-use (`consumed_at` set atomically on success).
   - Anti-enumeration: `POST /api/v1/auth/otp/request` and `/resend` always return `202 Accepted`.
+  - Mandatory security email: never disabled by `notification_preferences`.
 
 ---
 

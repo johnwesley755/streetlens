@@ -23,7 +23,7 @@ Keep every StreetLens decision anchored to the product vision, MVP boundaries, d
 - `docs/product/ACCEPTANCE_CRITERIA.md`
 
 ## Technology & Architecture Rules
-- Mandatory stack: Flutter + Java 21 / Spring Boot 3.x modular monolith + Neon PostgreSQL / PostGIS (`EPSG:4326`) + Firebase Google Sign-In + backend Email OTP + RS256 App JWT + Cloudinary + Python 3.11+ pipeline + React/Vite/TS Web Admin.
+- Mandatory stack: Flutter + Java 21 / Spring Boot 3.x modular monolith (OCI Always Free A1 candidate; Render rejected) + Neon PostgreSQL / PostGIS (`EPSG:4326`, incl. persistent notifications) + Firebase Google Sign-In & FCM HTTP v1 + Brevo Transactional API (Email OTP & opt-in lifecycle emails) + RS256 App JWT + Cloudinary + Python 3.11+ pipeline + React/Vite/TS Web Admin.
 - Phase 3 implementation is **BLOCKED** pending explicit product-owner approval.
 
 ## Workflow
@@ -34,6 +34,7 @@ Keep every StreetLens decision anchored to the product vision, MVP boundaries, d
 
 ## Security & Privacy Constraints
 - Never bypass server-side authorization or introduce secrets into client specs or UI mockups.
+- Guests browse freely without login, GPS, or notification permission prompts.
 - Never conflate user-contributed reports (non-exclusive platform license) with OSM data (ODbL 1.0).
 
 ## Failure & Edge Cases

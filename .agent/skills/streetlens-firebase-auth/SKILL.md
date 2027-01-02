@@ -1,6 +1,6 @@
 ---
 name: streetlens-firebase-auth
-description: Integrate Firebase Authentication (Google Sign-In) in Flutter/Web Admin and Firebase Admin SDK verification in Spring Boot.
+description: Integrate Firebase Authentication (Google Sign-In) and FCM HTTP v1 (push delivery) in Flutter/Web Admin and Firebase Admin SDK in Spring Boot using the same Firebase project.
 ---
 # StreetLens Firebase Auth Skill
 
@@ -22,7 +22,10 @@ Handle external Google identity verification via Firebase Authentication **only*
 
 ## Technology & Architecture Rules
 - **Option B (Mandatory):** Firebase ID token is sent **once** to `POST /api/v1/auth/firebase-exchange`; never use it as the normal API bearer token.
-- Never use Firebase Firestore/Realtime Database as the application database.
+- Reuse the **same Firebase project** and `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` for **FCM HTTP v1** push delivery via `FirebaseMessaging` (no second Firebase project, no deprecated legacy server keys/endpoints).
+- Never use Firebase Firestore/Realtime Database as the application or notification-history database (PostgreSQL is the sole source of truth).
+- Classify FCM errors properly: deactivate tokens **only** on `UNREGISTERED`; inspect `INVALID_ARGUMENT` payload errors before touching device rows; retry `429`/transient `5xx` with jittered backoff.
+- Never confuse Firebase identity/custom claims with StreetLens RBAC (`user_roles` in PostgreSQL).
 - Never auto-link a Firebase Google account to an existing Email OTP account solely because emails match.
 
 ## Workflow

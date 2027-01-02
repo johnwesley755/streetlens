@@ -41,7 +41,7 @@ Prevent regressions and unverified "trust me" claims by enforcing real automated
 4. Fix any failures before claiming completion.
 
 ## Security & Privacy Constraints
-- Security regression tests must explicitly cover `SEC-01`..`SEC-13` (RS256-only, BOLA/IDOR `403`, OTP brute-force, refresh reuse, Cloudinary spoofed `publicId`, pending edit `409`).
+- Security regression tests must explicitly cover `SEC-01`..`SEC-18` (RS256-only, BOLA/IDOR `403`, OTP brute-force, refresh reuse, Cloudinary spoofed `publicId`, pending edit `409`, notification/device BOLA, `DEVICE_TOKEN_CONFLICT`, FCM `UNREGISTERED` vs `INVALID_ARGUMENT`, Brevo key/OTP redaction, soft-delete outbox cancellation).
 - Never use real user credentials or production tokens in test fixtures.
 
 ## Failure & Edge Cases

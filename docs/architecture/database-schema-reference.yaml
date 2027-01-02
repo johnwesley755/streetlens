@@ -1,4 +1,4 @@
-version: 2.0.0
+version: 2.1.0
 engine: Neon PostgreSQL + PostGIS (NEEDS VERIFICATION on target Neon tier)
 srid: 4326
 timestamps: UTC timestamptz
@@ -296,3 +296,122 @@ tables:
     indexes:
       - { name: idx_audit_logs_actor_created, columns: [actor_id, created_at], type: btree }
       - { name: idx_audit_logs_target, columns: [target_type, target_id], type: btree }
+
+  device_registrations:
+    purpose: Multi-device FCM registration tokens protected by keyed HMAC-SHA-256 fingerprint and AES-256-GCM encryption at rest (soft-delete explicitly revokes and clears ciphertext).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      user_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: CASCADE }
+      fcm_token_hash: { type: char(64), nullable: false, unique: true, description: "Keyed HMAC-SHA-256 fingerprint (DEVICE_TOKEN_HMAC_KEY) for deterministic lookup/dedup without exposing raw token." }
+      fcm_token_encrypted: { type: text, nullable: true, description: "AES-256-GCM ciphertext (DEVICE_TOKEN_ENCRYPTION_KEY); NULL after revocation or soft-delete." }
+      encryption_key_version: { type: smallint, nullable: false, default: 1, check: "encryption_key_version >= 1" }
+      platform: { type: varchar(16), nullable: false, check: "platform IN ('android','ios')" }
+      app_version: { type: varchar(32), nullable: true }
+      permission_status: { type: varchar(16), nullable: false, default: "'unknown'", check: "permission_status IN ('granted','denied','unknown')" }
+      is_active: { type: boolean, nullable: false, default: true }
+      last_seen_at: { type: timestamptz, nullable: false, default: now() }
+      revoked_at: { type: timestamptz, nullable: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+      updated_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_device_reg_user_active, columns: [user_id, is_active], type: btree }
+
+  notification_preferences:
+    purpose: User-level opt-in notification preferences (both false by default; OTP/security emails are mandatory and unaffected).
+    primary_key: [user_id]
+    columns:
+      user_id: { type: uuid, nullable: false, pk: true, fk: user_profiles.id, on_delete: CASCADE }
+      push_enabled: { type: boolean, nullable: false, default: false }
+      email_reports_enabled: { type: boolean, nullable: false, default: false }
+      updated_at: { type: timestamptz, nullable: false, default: now() }
+    indexes: []
+
+  notifications:
+    purpose: Persistent PostgreSQL-backed in-app notification history (source of truth; FCM is delivery-only).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      user_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: CASCADE }
+      report_id: { type: uuid, nullable: true, fk: user_reports.id, on_delete: SET NULL }
+      status_history_id: { type: uuid, nullable: true, fk: report_status_history.id, on_delete: SET NULL }
+      event_type: { type: varchar(48), nullable: false, check: "event_type IN ('report_submitted','report_approved','report_rejected','report_flagged','report_resolved','report_expired')" }
+      title: { type: varchar(120), nullable: false }
+      body: { type: varchar(500), nullable: false }
+      dedup_key: { type: varchar(160), nullable: false, unique: true }
+      read_at: { type: timestamptz, nullable: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_notifications_user_created, columns: [user_id, created_at], type: btree }
+      - { name: idx_notifications_user_read_at, columns: [user_id, read_at], type: btree }
+      - { name: idx_notifications_report_id, columns: [report_id], type: btree }
+
+  notification_outbox:
+    purpose: Logical push fanout job created atomically with a notification (expanded into per-device notification_deliveries).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      notification_id: { type: uuid, nullable: false, fk: notifications.id, on_delete: CASCADE }
+      user_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: CASCADE }
+      dedup_key: { type: varchar(160), nullable: false, unique: true }
+      status: { type: varchar(24), nullable: false, default: "'pending'", check: "status IN ('pending','expanded','skipped')" }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_notification_outbox_status_created, columns: [status, created_at], type: btree }
+      - { name: idx_notification_outbox_user, columns: [user_id], type: btree }
+
+  notification_deliveries:
+    purpose: Per-device FCM push delivery tracker supporting partial retry, leases, claim fencing tokens, and UNREGISTERED cleanup (at-least-once semantics).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      outbox_id: { type: uuid, nullable: false, fk: notification_outbox.id, on_delete: CASCADE }
+      device_id: { type: uuid, nullable: false, fk: device_registrations.id, on_delete: CASCADE }
+      dedup_key: { type: varchar(160), nullable: false, unique: true }
+      status: { type: varchar(24), nullable: false, default: "'pending'", check: "status IN ('pending','processing','sent','dead_letter','skipped')" }
+      attempts: { type: integer, nullable: false, default: 0, check: "attempts >= 0 AND attempts <= 5" }
+      next_attempt_at: { type: timestamptz, nullable: false, default: now() }
+      lease_expires_at: { type: timestamptz, nullable: true }
+      claim_token: { type: uuid, nullable: true }
+      fcm_message_id: { type: varchar(255), nullable: true }
+      last_error_code: { type: varchar(64), nullable: true }
+      sent_at: { type: timestamptz, nullable: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_notif_deliveries_status_next, columns: [status, next_attempt_at], type: btree }
+      - { name: idx_notif_deliveries_outbox_id, columns: [outbox_id], type: btree }
+      - { name: idx_notif_deliveries_device_id, columns: [device_id], type: btree }
+
+  email_outbox:
+    purpose: Transactional outbox for non-OTP report lifecycle emails ONLY (never stores plaintext or encrypted OTP material).
+    primary_key: [id]
+    columns:
+      id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
+      notification_id: { type: uuid, nullable: true, fk: notifications.id, on_delete: SET NULL }
+      user_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: CASCADE }
+      template_key: { type: varchar(48), nullable: false }
+      idempotency_key: { type: uuid, nullable: false, unique: true, description: "Sent as Brevo headers.idempotencyKey (UUID v4; 30-min TTL)." }
+      dedup_key: { type: varchar(160), nullable: false, unique: true }
+      payload_json: { type: jsonb, nullable: true, description: "Non-sensitive template parameters; scrubbed to NULL on account soft-deletion." }
+      status: { type: varchar(24), nullable: false, default: "'pending'", check: "status IN ('pending','processing','sent','dead_letter','skipped')" }
+      attempts: { type: integer, nullable: false, default: 0, check: "attempts >= 0 AND attempts <= 5" }
+      next_attempt_at: { type: timestamptz, nullable: false, default: now() }
+      lease_expires_at: { type: timestamptz, nullable: true }
+      claim_token: { type: uuid, nullable: true }
+      provider_message_id: { type: varchar(128), nullable: true }
+      last_error_code: { type: varchar(64), nullable: true }
+      sent_at: { type: timestamptz, nullable: true }
+      created_at: { type: timestamptz, nullable: false, default: now() }
+    indexes:
+      - { name: idx_email_outbox_status_next, columns: [status, next_attempt_at], type: btree }
+      - { name: idx_email_outbox_user_id, columns: [user_id], type: btree }
+
+  email_daily_usage:
+    purpose: Atomic UTC daily quota ledger tracking ALL Brevo transactional sends (OTP + lifecycle) to reserve OTP/security headroom within the 300/day free quota.
+    primary_key: [usage_date]
+    columns:
+      usage_date: { type: date, nullable: false, pk: true }
+      otp_count: { type: integer, nullable: false, default: 0, check: "otp_count >= 0" }
+      lifecycle_count: { type: integer, nullable: false, default: 0, check: "lifecycle_count >= 0" }
+      updated_at: { type: timestamptz, nullable: false, default: now() }
+    indexes: []

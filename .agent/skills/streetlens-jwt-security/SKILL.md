@@ -49,7 +49,7 @@ Guarantee one unified, tamper-proof authentication and authorization boundary ac
 - User sending `"role": "admin"` in `PATCH /users/me` must be rejected or ignored.
 
 ## Testing & Validation Requirements
-- Cover `SEC-01`..`SEC-13` from `docs/testing/SECURITY_TEST_MATRIX.md` in Spring Security MockMvc/integration tests.
+- Cover `SEC-01`..`SEC-18` from `docs/testing/SECURITY_TEST_MATRIX.md` in Spring Security MockMvc/integration tests.
 
 ## Completion Checklist
 - [ ] RS256 only; `ES256`/`HS256`/`none` rejected with `401`.

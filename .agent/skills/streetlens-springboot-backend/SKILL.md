@@ -11,7 +11,7 @@ Load when specifying or (after Phase 3 approval) building `apps/backend` control
 Maintain a clean, testable Java 21 + Spring Boot 3.x modular monolith implementing `docs/api/openapi.yaml` strictly contract-first.
 
 ## Responsibilities
-- Package-by-feature modules under `com.streetlens.api.<feature>`: `auth`, `users`, `areas`, `streets`, `segments`, `reports`, `moderation`, `media`, `admin`, `common`.
+- Package-by-feature modules under `com.streetlens.api.<feature>`: `auth`, `users`, `areas`, `streets`, `segments`, `reports`, `moderation`, `media`, `notifications`, `email`, `admin`, `common`.
 - Immutable Java `record` DTOs with Jakarta Bean Validation (`@Valid`).
 - Central `@RestControllerAdvice` returning `{ "error": { "code", "message", "details" } }`.
 
@@ -23,9 +23,11 @@ Maintain a clean, testable Java 21 + Spring Boot 3.x modular monolith implementi
 - `docs/architecture/database-schema-reference.yaml`
 
 ## Technology & Architecture Rules
-- Java 21 LTS, Spring Boot 3.x, Maven Wrapper (`.\mvnw.cmd`), Spring Security, Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway, `springdoc-openapi`, Firebase Admin SDK.
+- Java 21 LTS, Spring Boot 3.x, Maven Wrapper (`.\mvnw.cmd`), Spring Security, Spring Data JPA, Hibernate (`ddl-auto=validate`), Flyway, `springdoc-openapi`, Firebase Admin SDK (Auth + FCM HTTP v1), Spring `RestClient` for **Brevo Transactional REST API** (`POST https://api.brevo.com/v3/smtp/email`, `api-key` header, `headers.idempotencyKey` 30-min TTL, 3s connect / 5s read timeout).
 - Constructor injection only; never expose JPA entities from controllers.
 - `@Transactional` on service boundaries; use row-level locking (`SELECT ... FOR UPDATE`) or optimistic `@Version` on report state transitions and refresh-token rotation.
+- **Email & OTP:** Bounded synchronous Brevo call for Email OTP (zero OTP in DB/logs/outbox; preserves `202` anti-enumeration & all OTP invariants); `email_outbox` for non-OTP lifecycle emails only; atomic `email_daily_usage` ledger accounting for **all** sends and reserving OTP headroom.
+- **Notifications & Outbox:** Report transitions atomically insert `notifications`, `notification_outbox`, and opt-in `email_outbox` (no external HTTP inside the DB transaction; owner `RPT-09` withdrawal sends no notification). Scheduled workers claim via `FOR UPDATE SKIP LOCKED` with lease + fencing UUID `claim_token`, expand into per-device `notification_deliveries`, re-check `account_status == 'active'` before send, classify errors (`UNREGISTERED` deactivates token; `INVALID_ARGUMENT` inspected before modifying device), and retry failed devices only (at-least-once semantics, bounded backoff + jitter -> `dead_letter`).
 
 ## Workflow
 1. Read `docs/api/openapi.yaml` and `docs/architecture/database-schema-reference.yaml`.
@@ -40,7 +42,8 @@ Maintain a clean, testable Java 21 + Spring Boot 3.x modular monolith implementi
 ## Security & Privacy Constraints
 - Resolve roles solely from PostgreSQL `user_roles`; never trust JWT role claims.
 - Enforce `user_id = principal.id` on all user-owned resources (`user_reports`, `report_media`).
-- Never log JWTs, refresh tokens, OTPs, SMTP passwords, private keys, or Cloudinary secrets.
+- Never log JWTs, refresh tokens, OTPs, `BREVO_API_KEY`, encryption keys, FCM registration tokens, private keys, or Cloudinary secrets.
+- Soft-delete (`DELETE /users/me`) explicitly revokes devices & wipes `fcm_token_encrypted`, resets preferences, purges `notifications`, scrubs `email_outbox.payload_json`, cancels pending jobs, and triggers Firebase Auth deletion **after commit**.
 
 ## Failure & Edge Cases
 - Concurrent `POST /reports/{id}/submit` vs `PATCH`/`DELETE` -> deterministic `409 Conflict`.
@@ -48,7 +51,7 @@ Maintain a clean, testable Java 21 + Spring Boot 3.x modular monolith implementi
 - Invalid `ModerationActionRequest` (missing `reason` on reject/flag) -> `400 Bad Request`.
 
 ## Testing & Validation Requirements
-- Unit tests (JUnit 5), MockMvc controller/security tests, Flyway/Testcontainers DB integration tests.
+- Unit tests (JUnit 5), MockMvc controller/security tests, Flyway/Testcontainers (`V1`..`V6`) DB integration tests, mocked Brevo (`idempotencyKey`, `429`, quota reservation, zero OTP persistence), mocked FCM (`UNREGISTERED` vs `INVALID_ARGUMENT`, partial multi-device retry), outbox lease/fencing/rollback tests, and soft-delete cancellation tests.
 - Command (post-approval): `cd apps\backend; .\mvnw.cmd test`.
 
 ## Completion Checklist
@@ -61,6 +64,6 @@ Maintain a clean, testable Java 21 + Spring Boot 3.x modular monolith implementi
 `streetlens-jwt-security`, `streetlens-firebase-auth`, `streetlens-neon-postgres`, `streetlens-cloudinary`, `streetlens-api-contract`, `streetlens-testing`.
 
 ## Prohibited Actions
-- Never use Node.js, Express, Fastify, Supabase, or microservices for the backend.
+- Never use Node.js, Express, Fastify, Render hosting, generic `SMTP_*`, Redis/RabbitMQ, Supabase, or microservices for the backend.
 - Never run `spring.jpa.hibernate.ddl-auto=update/create` in production.
 - Never create `apps/backend` before explicit Phase 3 approval.

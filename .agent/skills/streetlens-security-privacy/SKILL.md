@@ -31,8 +31,9 @@ Ensure privacy-by-design, least privilege, and zero secret exposure across Mobil
 ## Workflow
 1. Verify no credentials, private keys, or live tokens appear in code, docs, or `.env.example`.
 2. Check every new endpoint enforces `401` / `403` and ownership checks.
-3. Verify logs redact `Authorization`, `refreshToken`, `otp`, `idToken`, SMTP passwords, and Cloudinary secrets.
-4. Confirm account deletion (`DELETE /api/v1/users/me`) soft-deletes/anonymizes `user_profiles`, revokes all `refresh_tokens`, deletes Firebase user if present, and writes `audit_logs`.
+3. Verify logs redact `Authorization`, `refreshToken`, `otp`, `idToken`, `BREVO_API_KEY`, `DEVICE_TOKEN_HMAC_KEY`, `DEVICE_TOKEN_ENCRYPTION_KEY`, raw FCM tokens, and Cloudinary secrets.
+4. Confirm soft-delete (`DELETE /api/v1/users/me`) explicitly revokes devices (clears ciphertext), resets preferences to `false`/`false`, purges `notifications`, scrubs `email_outbox.payload_json`, cancels pending jobs (`skipped`), writes `audit_logs`, and deletes Firebase identity **after commit**.
+5. Keep Brevo EU processing (OVH France/Germany; backups GCP Belgium), Neon Singapore hosting, FCM minimal payloads, DPDP Rules 2025 (`13 May 2027` core commencement), and CERT-In 2022 log residency flagged as `NEEDS QUALIFIED LEGAL REVIEW`.
 
 ## Security & Privacy Constraints
 - Never store plain-text OTPs or refresh tokens (HMAC-SHA-256 for OTP, SHA-256 for refresh tokens).
@@ -44,7 +45,7 @@ Ensure privacy-by-design, least privilege, and zero secret exposure across Mobil
 - Audit log failure on moderation/role mutation -> roll back transaction so no unaudited privileged change persists.
 
 ## Testing & Validation Requirements
-- Verify all `SEC-01`..`SEC-13` cases in `docs/testing/SECURITY_TEST_MATRIX.md` after Phase 3 approval.
+- Verify all `SEC-01`..`SEC-18` cases in `docs/testing/SECURITY_TEST_MATRIX.md` after Phase 3 approval.
 
 ## Completion Checklist
 - [ ] Zero secrets in `.env.example`, docs, or client apps.

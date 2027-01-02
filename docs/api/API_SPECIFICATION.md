@@ -70,5 +70,32 @@ Allowed states: `draft`, `pending`, `approved`, `rejected`, `flagged`, `resolved
 - **Concurrency:** Transitions run inside `@Transactional` with row-level lock (`SELECT ... FOR UPDATE`) or optimistic `@Version` to prevent double-submit or race conditions between owner withdrawal and moderator approval.
 - **Public visibility:** Only `approved` reports appear on `GEO-05` (`approvedReports[]`) and `GEO-07` (`/map/geojson`).
 
-## 7. Moderation & Administration
+## 7. Notifications, Devices & Preferences (Authenticated; Strictly Owner-Only)
+All endpoints require `Authorization: Bearer <ACCESS_TOKEN>` (RS256, `aud=streetlens-api`), resolve roles from PostgreSQL `user_roles`, enforce `user_id = principal.id` server-side, and never accept a client-supplied `userId`.
+
+- `NTF-01` `POST /api/v1/notifications/devices` | Body: `DeviceRegistrationRequest` (`fcmToken`, `platform`: `android|ios`, optional `appVersion`, `permissionStatus`: `granted|denied|unknown`) -> `200`/`201` `DeviceRegistrationResponse` (never returns raw `fcmToken`), `400`, `401`, `403`, `409` (`DEVICE_TOKEN_CONFLICT` if token is active under another account — prior user must detach on logout)
+- `NTF-02` `DELETE /api/v1/notifications/devices/{id}` -> `204` (`Device unregistered`; revokes registration, clears `fcm_token_encrypted`, cancels pending deliveries), `401`, `403`, `404`
+- `NTF-03` `GET /api/v1/notifications` (`?page=0&size=20&unreadOnly=false`; `page>=0`, `size 1..50`) -> `200` `PaginatedNotificationsResponse`, `401`, `403`
+- `NTF-04` `GET /api/v1/notifications/unread-count` -> `200` `UnreadCountResponse`, `401`, `403`
+- `NTF-05` `PATCH /api/v1/notifications/{id}/read` -> `200` `NotificationResponse` (idempotent), `401`, `403`, `404`
+- `NTF-06` `POST /api/v1/notifications/read-all` -> `200` `MarkAllReadResponse`, `401`, `403`
+- `NTF-07` `GET /api/v1/users/me/notification-preferences` -> `200` `NotificationPreferencesResponse` (`pushEnabled` and `emailReportsEnabled` default `false`), `401`, `403`
+- `NTF-08` `PATCH /api/v1/users/me/notification-preferences` | Body: `NotificationPreferencesUpdateRequest` -> `200` `NotificationPreferencesResponse` (OTP/security emails cannot be disabled), `400`, `401`, `403`
+
+### Notification Event Matrix (Canonical Transitions Only)
+Event identity uses `report_status_history.id` (`dedup_key`). No notification or outbox row is created if the report transition transaction rolls back. No internal moderator notes are ever exposed.
+
+| Valid Transition | Endpoint | Recipient | In-App | Push (FCM) | Email (Brevo) | Safe User-Facing Note |
+|---|---|---|---|---|---|---|
+| `draft -> pending` | `RPT-08` | Owner | Yes | If `pushEnabled` | If `emailReportsEnabled` | Submission received confirmation |
+| `pending -> withdrawn` | `RPT-09` | Owner | No | No | No | Self-initiated; UI confirms inline |
+| `pending -> approved` | `MOD-03` | Owner | Yes | If `pushEnabled` | If `emailReportsEnabled` | Report approved and visible on map |
+| `pending -> rejected` | `MOD-04` | Owner | Yes | If `pushEnabled` | If `emailReportsEnabled` | Includes safe moderator `reason` |
+| `pending -> flagged` | `MOD-05` | Owner | Yes | If `pushEnabled` | No | Neutral "under additional review" |
+| `flagged -> approved` | `MOD-03` | Owner | Yes | If `pushEnabled` | If `emailReportsEnabled` | Report approved after review |
+| `flagged -> rejected` | `MOD-04` | Owner | Yes | If `pushEnabled` | If `emailReportsEnabled` | Includes safe moderator `reason` |
+| `approved -> resolved` | `MOD-06` | Owner | Yes | If `pushEnabled` | If `emailReportsEnabled` | Issue marked resolved |
+| `approved -> expired` | `MOD-07` | Owner | Yes | If `pushEnabled` | No | Low urgency; preserves 300/day quota |
+
+## 8. Moderation & Administration
 See [ADMIN_API_SPECIFICATION.md](ADMIN_API_SPECIFICATION.md) (`MOD-01`..`MOD-07`, `ADM-01`..`ADM-04`).

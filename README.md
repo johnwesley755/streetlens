@@ -2,13 +2,15 @@
 
 Mobile-first street intelligence and pedestrian exploration platform for OMR (Old Mahabalipuram Road), Chennai, Tamil Nadu, India.
 
-**Status:** Documentation and agent skills complete — **Phase 3 implementation is BLOCKED awaiting explicit product-owner approval.**
+**Status:** Documentation and agent-skill specification updates completed and validated. **Phase 3 application implementation remains BLOCKED pending separate explicit product-owner approval.**
 
 ## Mandatory Technology Stack
 - **Mobile (`apps/mobile`):** Flutter, Dart, Material 3, Riverpod, GoRouter, Dio, `flutter_map`, `flutter_secure_storage`, Firebase Auth (Google Sign-In)
 - **Backend (`apps/backend`):** Java 21 LTS, Spring Boot 3.x (Modular Monolith), Spring Security, Maven, Spring Data JPA, Hibernate, Flyway, `springdoc-openapi`, Firebase Admin SDK
-- **Database:** Neon PostgreSQL + PostGIS (`EPSG:4326`) — *PostGIS tier compatibility requires external verification*
-- **Web Admin (`apps/admin`):** React, Vite, TypeScript (static SPA)
+- **Database:** Neon PostgreSQL + PostGIS (`EPSG:4326`) — *also stores persistent in-app notifications, preferences, device registrations & outboxes (planned `V6`)*
+- **Email & Push:** Brevo Transactional REST API (OTP + opt-in lifecycle emails) + existing Firebase project (Google Sign-In & **FCM HTTP v1** push delivery)
+- **Backend Hosting Candidate:** OCI Always Free Ampere A1 (`ap-hyderabad-1` candidate; capacity/card/reclamation apply; Render rejected)
+- **Web Admin (`apps/admin`):** React, Vite, TypeScript (static SPA on Cloudflare Pages)
 - **Media Storage:** Cloudinary (backend-signed direct upload with independent server-side verification)
 - **Data Pipeline (`data-pipeline`):** Python 3.11+ (`osmnx`, `geopandas`, `shapely`, `httpx`, `pandas`, `psycopg`)
 

@@ -13,7 +13,8 @@ Keep all StreetLens documentation, contracts, and the 13 authoritative skills in
 ## Responsibilities
 - Read `AGENTS.md` first and verify current approval status (**Phase 3 is BLOCKED** unless explicitly approved by the product owner).
 - Route domain-specific changes to the relevant authoritative skill(s) listed in `docs/architecture/AGENT_SKILL_INDEX.md`.
-- Detect and eliminate cross-document contradictions (e.g., JWT algorithm, audience, OTP hashing, report state machine, `StreetDetailResponse` vs `S-07`, evidence vs freshness, `RPT-08`/`RPT-09`).
+- Detect and eliminate cross-document contradictions (e.g., JWT algorithm, audience, OTP hashing, report state machine, `StreetDetailResponse` vs `S-07`, evidence vs freshness, `RPT-08`/`RPT-09`, Brevo replacing `SMTP_*`, OCI candidate excluding Render, FCM/notification schema `V6` parity, and `S-11`/`S-12` UX alignment).
+- Require synchronized updates across product scope, OpenAPI, DB schema YAML, DB design, architecture, UX, testing, environment setup, all affected `.agent/skills/`, and validation scripts/tests — never permit duplicate sources of truth.
 - Produce one consolidated closure report with exact command outputs.
 
 ## Required Files to Read

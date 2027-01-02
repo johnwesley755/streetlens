@@ -8,7 +8,7 @@ description: Design and manage Neon PostgreSQL + PostGIS (EPSG:4326), Flyway mig
 Load when modifying database specifications, writing (post-approval) Flyway migrations, JPA entities, spatial queries, or Neon connection configuration.
 
 ## Purpose & Scope
-Maintain the canonical 19-table relational + PostGIS schema with strict integrity, spatial performance, and clear separation between OSM baseline data and user reports.
+Maintain the canonical 26-table relational + PostGIS schema with strict integrity, spatial performance, clear separation between OSM baseline data and user reports, and PostgreSQL-backed notification/outbox tables.
 
 ## Responsibilities
 - Keep `docs/architecture/database-schema-reference.yaml` and `docs/architecture/DATABASE_DESIGN.md` strictly synchronized.
@@ -30,7 +30,8 @@ Maintain the canonical 19-table relational + PostGIS schema with strict integrit
 ## Workflow
 1. Verify table/column/FK changes in `database-schema-reference.yaml` first.
 2. Mirror exact changes in `DATABASE_DESIGN.md` and Mermaid ER diagram.
-3. Follow proposed Flyway order (`V1__enable_postgis_and_identity.sql` .. `V5__seed_roles_and_omr_areas.sql`) once Phase 3 is approved.
+3. Follow proposed Flyway order (`V1__enable_postgis_and_identity.sql` .. `V6__notifications_and_devices.sql`) once Phase 3 is approved.
+4. Keep notification tables (`device_registrations`, `notification_preferences`, `notifications`, `notification_outbox`, `notification_deliveries`, `email_outbox`, `email_daily_usage`) aligned with `FOR UPDATE SKIP LOCKED` + lease/fencing `claim_token`, per-device retries, and explicit soft-delete cleanup (never rely on `ON DELETE CASCADE` for soft-deleted `user_profiles`).
 4. Add `GIST` indexes for spatial columns and B-tree/composite indexes for foreign keys and filters.
 5. Verify queries with `ST_IsValid`, `ST_DWithin(...::geography, ...)`, and `ST_Intersects(geometry, ST_MakeEnvelope(...))`.
 
@@ -51,7 +52,7 @@ Maintain the canonical 19-table relational + PostGIS schema with strict integrit
 - Post-approval: Flyway clean-migrate tests, constraint tests, `ST_IsValid` checks, and spatial query tests.
 
 ## Completion Checklist
-- [ ] All 19 tables synchronized between YAML and Markdown.
+- [ ] All 26 tables synchronized between YAML and Markdown.
 - [ ] Every FK target and `ON DELETE` behaviour defined.
 - [ ] `EPSG:4326` and `GIST` indexes defined on all spatial columns.
 - [ ] Retention and PII deletion policies documented.

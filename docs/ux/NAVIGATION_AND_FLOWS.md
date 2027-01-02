@@ -19,10 +19,16 @@ flowchart TD
     MAP -->|Auth Required| REPORT["/reports/new"]
     REPORT --> MYREPORTS["/reports"]
     EXPLORE --> PROFILE["/profile"]
+    PROFILE --> NOTIFPREFS["/profile/notifications"]
+    EXPLORE --> NOTIFS["/notifications"]
+    MYREPORTS --> NOTIFS
+    NOTIFS --> REPORTDETAIL["/reports/:id"]
     PROFILE --> AUTH["/auth/login"]
     AUTH --> OTP["/auth/otp-verify"]
 ```
 
-## 2. Session & Auth Redirects
+## 2. Session, Auth & Push Deep-Link Redirects
 - `401 Unauthorized` triggers single-flight `POST /api/v1/auth/refresh` in Dio `AuthInterceptor`.
-- If refresh fails, tokens are cleared from `flutter_secure_storage` and user is redirected to `/auth/login` with a "Session expired" snackbar.
+- If refresh fails, tokens and local notification caches are cleared from storage and user is redirected to `/auth/login` with a "Session expired" snackbar.
+- Notification bell on `/explore` and `/reports` is hidden for Guests (no forced login or notification permission).
+- Tapping a push notification (`getInitialMessage()` / `onMessageOpenedApp`) routes to `/reports/:id` only after verifying an active session (otherwise redirects to `/auth/login?redirect=/reports/:id`).

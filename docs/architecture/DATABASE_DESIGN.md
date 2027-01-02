@@ -34,11 +34,21 @@ erDiagram
     user_reports ||--o{ moderation_actions : reviewed_by
     user_profiles ||--o{ moderation_actions : performs
     user_profiles ||--o{ audit_logs : triggers
+    user_profiles ||--o{ device_registrations : registers
+    user_profiles ||--o| notification_preferences : configures
+    user_profiles ||--o{ notifications : receives
+    user_reports |o--o{ notifications : triggers
+    report_status_history |o--o{ notifications : identifies
+    notifications ||--o| notification_outbox : fans_out
+    notification_outbox ||--o{ notification_deliveries : dispatches
+    device_registrations ||--o{ notification_deliveries : targets
+    notifications |o--o{ email_outbox : queues_email
+    user_profiles ||--o{ email_outbox : owns_email
 ```
 
 ---
 
-## 2. Tables Overview (19 Tables)
+## 2. Tables Overview (26 Tables)
 Exact column types, nullability, defaults, PKs, FKs, `ON DELETE` rules, unique/check constraints, and indexes are canonically defined in [database-schema-reference.yaml](database-schema-reference.yaml).
 
 ### Identity & Security
@@ -68,6 +78,15 @@ Exact column types, nullability, defaults, PKs, FKs, `ON DELETE` rules, unique/c
 18. **`data_quality_metrics`** — Per-area coverage summary per collection run (`mapped_footpath_pct` `0..100`).
 19. **`audit_logs`** — Immutable security, moderation, role-change, and account-deletion log (`metadata jsonb`).
 
+### Notifications, Device Registrations & Outbox (Planned `V6` — NOT yet created)
+20. **`device_registrations`** — Multi-device FCM registration tokens owned by `user_profiles.id`. Stores keyed **HMAC-SHA-256** `fcm_token_hash` (`UNIQUE`, for lookup/dedup without raw tokens), **AES-256-GCM** `fcm_token_encrypted` (nullable; cleared on revocation/deletion), `encryption_key_version`, `platform` (`android`/`ios`), `app_version`, `permission_status`, `is_active`, `last_seen_at`, and `revoked_at`. Raw tokens are never returned in list responses or logs.
+21. **`notification_preferences`** — Per-user opt-in controls (`user_id` PK/FK): `push_enabled` (`boolean`, **DEFAULT `false`**) and `email_reports_enabled` (`boolean`, **DEFAULT `false`**). No toggle exists for mandatory OTP/security emails.
+22. **`notifications`** — Persistent PostgreSQL in-app notification history (**source of truth**; FCM is delivery-only). Stores `event_type` IN `('report_submitted','report_approved','report_rejected','report_flagged','report_resolved','report_expired')`, `report_id`, `status_history_id`, safe `title`/`body`, `dedup_key` (`UNIQUE`), and nullable `read_at`. Indexed on `(user_id, created_at)` and `(user_id, read_at)` for fast pagination and unread badge counts.
+23. **`notification_outbox`** — One logical push fanout job per notification (`pending`/`expanded`/`skipped`, `dedup_key` `UNIQUE`), created atomically inside the report transition transaction.
+24. **`notification_deliveries`** — **Per-device** FCM push delivery tracker (`outbox_id`, `device_id`, `dedup_key` `UNIQUE`, `status` IN `('pending','processing','sent','dead_letter','skipped')`, `attempts` `0..5`, `next_attempt_at`, `lease_expires_at`, fencing `claim_token`, `fcm_message_id`, `last_error_code`). Ensures partial multi-device failures retry **only** failed devices.
+25. **`email_outbox`** — Transactional outbox for **non-OTP report lifecycle emails only** (never stores plaintext or encrypted OTP material). Stores `idempotency_key` (`uuid UNIQUE`, sent as Brevo `headers.idempotencyKey`, 30-min TTL), `dedup_key` (`UNIQUE`), non-sensitive `payload_json` (scrubbed on soft-delete), lease/fencing columns, `provider_message_id`, and `last_error_code`.
+26. **`email_daily_usage`** — Atomic UTC daily quota ledger (`usage_date` PK, `otp_count`, `lifecycle_count`) accounting for **all** Brevo transactional sends (OTP + lifecycle) so mandatory OTP emails retain reserved headroom within the 300/day free plan.
+
 ---
 
 ## 3. PostGIS Spatial Queries (`EPSG:4326`)
@@ -80,12 +99,22 @@ Exact column types, nullability, defaults, PKs, FKs, `ON DELETE` rules, unique/c
 
 ## 4. Retention, Anonymisation & Proposed Flyway Order
 - **Refresh tokens & OTP challenges:** Purge expired/consumed rows older than 30 days via scheduled cleanup job.
+- **Notifications, devices & outboxes:** Retain `notifications` for 180 days (or purge on account deletion); purge revoked/inactive `device_registrations` after 30 days; purge `sent` `notification_deliveries`/`email_outbox` rows after 30 days and `dead_letter` rows after 90 days; retain `email_daily_usage` for 90 days.
 - **Report media:** Cascade-delete metadata when a `draft` is deleted; enqueue Cloudinary asset deletion asynchronously.
-- **PII & account deletion:** Soft-delete `user_profiles` (`account_status='deleted'`, `deleted_at=now()`, overwrite `display_name='Deleted User'`, scrub `email` to anonymized tombstone), revoke all `refresh_tokens`, delete Firebase user if linked, retain anonymized `user_reports` only if needed for public history.
-- **Audit logs:** Retain append-only (minimum 1 year recommended; legal retention period `NEEDS VERIFICATION`).
+- **PII & account deletion (Soft-Delete — `ON DELETE CASCADE` Does NOT Fire):** Inside a single transaction for `DELETE /api/v1/users/me`:
+  1. Soft-delete & anonymize `user_profiles` (`account_status='deleted'`, `deleted_at=now()`, overwrite `display_name='Deleted User'`, scrub `email` to anonymized tombstone).
+  2. Revoke all `refresh_tokens`.
+  3. Explicitly revoke all `device_registrations` (`is_active=false`, `revoked_at=now()`, set `fcm_token_encrypted = NULL`).
+  4. Reset `notification_preferences` (`push_enabled=false`, `email_reports_enabled=false`).
+  5. Hard-delete the user's `notifications` rows (unless legally required to keep anonymized aggregates).
+  6. Scrub `email_outbox.payload_json = NULL` and transition all `pending`/`processing` `email_outbox` and `notification_deliveries` rows for that user to `'skipped'` (in-flight workers **re-check `account_status == 'active'`** before calling external providers).
+  7. Write immutable `audit_logs` entry.
+  8. **After commit (never inside the DB transaction):** trigger durable/retryable Firebase Auth user deletion via Admin SDK if linked.
+- **Audit logs:** Retain append-only (minimum 1 year recommended; statutory applicability under DPDP Rules 2025 & CERT-In 2022 `NEEDS QUALIFIED LEGAL REVIEW`).
 - **Proposed Flyway sequence (NOT yet created):**
   1. `V1__enable_postgis_and_identity.sql` (`user_profiles`, `roles`, `user_roles`, `refresh_tokens`, `email_otp_challenges`)
   2. `V2__geographic_baseline.sql` (`pilot_areas`, `roads`, `road_segments`, `pedestrian_segments`, `crossings`, `data_sources`, `infrastructure_observations`)
   3. `V3__reporting_and_moderation.sql` (`user_reports`, `report_media`, `report_status_history`, `moderation_actions`)
   4. `V4__pipeline_and_audit.sql` (`collection_runs`, `data_quality_metrics`, `audit_logs`)
   5. `V5__seed_roles_and_omr_areas.sql` (seed `user`, `moderator`, `admin` roles + 5 OMR pilot areas + `OpenStreetMap` source)
+  6. `V6__notifications_and_devices.sql` (`device_registrations`, `notification_preferences`, `notifications`, `notification_outbox`, `notification_deliveries`, `email_outbox`, `email_daily_usage`)

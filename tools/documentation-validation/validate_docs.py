@@ -33,6 +33,8 @@ REQUIRED_TABLES = [
     "pilot_areas", "roads", "road_segments", "pedestrian_segments", "crossings",
     "infrastructure_observations", "user_reports", "report_media", "report_status_history",
     "moderation_actions", "data_sources", "collection_runs", "data_quality_metrics", "audit_logs",
+    "device_registrations", "notification_preferences", "notifications",
+    "notification_outbox", "notification_deliveries", "email_outbox", "email_daily_usage",
 ]
 
 REPORT_STATES = ["draft", "pending", "approved", "rejected", "flagged", "resolved", "expired", "withdrawn"]
@@ -248,10 +250,61 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           and "draft" in paths.get("/moderation/reports", {}).get("get", {}).get("description", "").lower(),
           str(sorted(mod_status_enum)))
 
+    # --- Notifications, Devices & Preferences OpenAPI Checks (NTF-01..NTF-08) ---
+    ntf_endpoints = [
+        ("post", "/notifications/devices"),
+        ("delete", "/notifications/devices/{id}"),
+        ("get", "/notifications"),
+        ("get", "/notifications/unread-count"),
+        ("patch", "/notifications/{id}/read"),
+        ("post", "/notifications/read-all"),
+        ("get", "/users/me/notification-preferences"),
+        ("patch", "/users/me/notification-preferences"),
+    ]
+    ntf_issues = []
+    for method, npath in ntf_endpoints:
+        op = paths.get(npath, {}).get(method)
+        if not op:
+            ntf_issues.append(f"missing {method.upper()} {npath}")
+            continue
+        if op.get("x-owner-only") is not True:
+            ntf_issues.append(f"{method.upper()} {npath} missing x-owner-only: true")
+        if op.get("x-required-roles") != ["user", "moderator", "admin"]:
+            ntf_issues.append(f"{method.upper()} {npath} unexpected roles {op.get('x-required-roles')}")
+    check("OpenAPI NTF-01..NTF-08 endpoints present, owner-only, and role-scoped", len(ntf_issues) == 0, str(ntf_issues))
+    dev_post_409 = paths.get("/notifications/devices", {}).get("post", {}).get("responses", {}).get("409", {})
+    check("POST /notifications/devices declares 409 DEVICE_TOKEN_CONFLICT", "DEVICE_TOKEN_CONFLICT" in dev_post_409.get("description", ""), str(dev_post_409))
+    dev_resp_props = schemas.get("DeviceRegistrationResponse", {}).get("properties", {})
+    check("DeviceRegistrationResponse does not expose raw fcmToken", bool(dev_resp_props) and "fcmToken" not in dev_resp_props and "fcm_token" not in dev_resp_props, str(list(dev_resp_props.keys())))
+    notif_get_params = {p.get("name"): p.get("schema", {}) for p in paths.get("/notifications", {}).get("get", {}).get("parameters", []) if p.get("in") == "query"}
+    check("GET /notifications declares page, size (1..50), and unreadOnly query params",
+          notif_get_params.get("page", {}).get("default") == 0
+          and notif_get_params.get("size", {}).get("default") == 20
+          and notif_get_params.get("size", {}).get("maximum") == 50
+          and notif_get_params.get("unreadOnly", {}).get("type") == "boolean"
+          and notif_get_params.get("unreadOnly", {}).get("default") is False,
+          str(notif_get_params))
+
     # --- Database YAML & Markdown Checks ---
     db_ref = yaml.safe_load((root / "docs" / "architecture" / "database-schema-reference.yaml").read_text(encoding="utf-8"))
     db_tables = db_ref.get("tables", {})
-    check("All 19 required tables in database-schema-reference.yaml", all(t in db_tables for t in REQUIRED_TABLES))
+    check("All 26 required tables in database-schema-reference.yaml", all(t in db_tables for t in REQUIRED_TABLES), f"missing={[t for t in REQUIRED_TABLES if t not in db_tables]}")
+    np_cols = db_tables.get("notification_preferences", {}).get("columns", {})
+    check("notification_preferences defaults push_enabled and email_reports_enabled to false",
+          np_cols.get("push_enabled", {}).get("default") is False and np_cols.get("email_reports_enabled", {}).get("default") is False,
+          str(np_cols))
+    dr_cols = db_tables.get("device_registrations", {}).get("columns", {})
+    check("device_registrations has unique fcm_token_hash and nullable fcm_token_encrypted",
+          dr_cols.get("fcm_token_hash", {}).get("unique") is True and dr_cols.get("fcm_token_encrypted", {}).get("nullable") is True)
+    nd_cols = db_tables.get("notification_deliveries", {}).get("columns", {})
+    check("notification_deliveries has claim_token, lease_expires_at, and unique dedup_key",
+          "claim_token" in nd_cols and "lease_expires_at" in nd_cols and nd_cols.get("dedup_key", {}).get("unique") is True)
+    eo_cols = db_tables.get("email_outbox", {}).get("columns", {})
+    check("email_outbox has unique idempotency_key and nullable payload_json",
+          eo_cols.get("idempotency_key", {}).get("unique") is True and eo_cols.get("payload_json", {}).get("nullable") is True)
+    edu_cols = db_tables.get("email_daily_usage", {}).get("columns", {})
+    check("email_daily_usage tracks otp_count and lifecycle_count",
+          "otp_count" in edu_cols and "lifecycle_count" in edu_cols)
 
     malformed_cols = []
     bad_pks = []
@@ -340,6 +393,8 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     db_md = (root / "docs" / "architecture" / "DATABASE_DESIGN.md").read_text(encoding="utf-8")
     check("DATABASE_DESIGN.md includes ER diagram with optional crossings relationship, withdrawn status, and is_active filtering",
           "erDiagram" in db_md and "road_segments |o--o{ crossings" in db_md and "MultiLineString, 4326" in db_md and "'withdrawn'" in db_md and "'draft'" in db_md and "is_active = true" in db_md)
+    check("DATABASE_DESIGN.md covers 26 tables, planned V6 migration, and soft-delete cleanup",
+          "26 Tables" in db_md and "V6__notifications_and_devices.sql" in db_md and "Does NOT Fire" in db_md and "fcm_token_encrypted = NULL" in db_md)
 
     # --- Auth & Security Consistency (ALL authoritative auth docs) ---
     auth_md = (root / "docs" / "architecture" / "AUTHENTICATION_AND_AUTHORIZATION.md").read_text(encoding="utf-8")
@@ -359,8 +414,14 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     env_ex = root / ".env.example"
     if env_ex.exists():
         env_txt = env_ex.read_text(encoding="utf-8")
+        active_env_lines = "\n".join(line for line in env_txt.splitlines() if not line.lstrip().startswith("#"))
         check(".env.example uses streetlens-api audience, RSA keys, and OTP_HMAC_SECRET",
-              "JWT_AUDIENCE=streetlens-api" in env_txt and "JWT_ISSUER=streetlens-api" in env_txt and "OTP_HMAC_SECRET=" in env_txt and "ec-" not in env_txt.lower())
+              "JWT_AUDIENCE=streetlens-api" in active_env_lines and "JWT_ISSUER=streetlens-api" in active_env_lines and "OTP_HMAC_SECRET=" in active_env_lines and "ec-" not in active_env_lines.lower())
+        stale_smtp = [k for k in ["SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD"] if k in active_env_lines]
+        check(".env.example uses Brevo/FCM/Outbox placeholders with no generic SMTP_* keys",
+              len(stale_smtp) == 0
+              and all(k in active_env_lines for k in ["BREVO_API_KEY=", "OUTBOX_ENABLED=", "DEVICE_TOKEN_HMAC_KEY=", "DEVICE_TOKEN_ENCRYPTION_KEY="]),
+              str(stale_smtp))
 
     # --- Product, API Parity, Journeys & Traceability ---
     prd_txt = (root / "docs" / "product" / "PRD.md").read_text(encoding="utf-8")
@@ -371,8 +432,18 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     admin_api_md = (root / "docs" / "api" / "ADMIN_API_SPECIFICATION.md").read_text(encoding="utf-8")
 
     check("RPT-08 and RPT-09 defined in PRD", "**RPT-08:**" in prd_txt and "**RPT-09:**" in prd_txt)
+    check("NOTIF-001, NOTIF-002, and EMAIL-001 defined in PRD", all(k in prd_txt for k in ["**NOTIF-001:**", "**NOTIF-002:**", "**EMAIL-001:**"]))
     check("RPT-08 and RPT-09 in traceability matrix", "| `RPT-08` |" in trace_txt and "| `RPT-09` |" in trace_txt and "`GEO-08`" in trace_txt)
+    check("NOTIF-001, NOTIF-002, and EMAIL-001 in traceability matrix", all(k in trace_txt for k in ["`NOTIF-001`", "`NOTIF-002`", "`EMAIL-001`"]))
+    post_mvp_line = next((ln for ln in mvp_txt.splitlines() if "Phase 2 (Post-MVP):" in ln), "")
+    check("MVP_SCOPE includes MVP-11/MVP-12 and removes push notifications from Post-MVP",
+          "**MVP-11**" in mvp_txt and "**MVP-12**" in mvp_txt and "push notification" not in post_mvp_line.lower(),
+          post_mvp_line)
+    ac_txt = (root / "docs" / "product" / "ACCEPTANCE_CRITERIA.md").read_text(encoding="utf-8")
+    check("ACCEPTANCE_CRITERIA includes AC-09, AC-10, and AC-11", all(k in ac_txt for k in ["## AC-09:", "## AC-10:", "## AC-11:"]))
     check("RPT-09 in MVP_SCOPE and API_SPECIFICATION", "RPT-09" in mvp_txt and "RPT-09" in api_md and "/reports/{id}/withdraw" in api_md)
+    check("API_SPECIFICATION documents NTF-01..NTF-08 and excludes RPT-09 withdrawal notifications",
+          all(f"`NTF-0{i}`" in api_md for i in range(1, 9)) and "Self-initiated; UI confirms inline" in api_md)
     check("USER_JOURNEYS uses draft-first submit & prohibits pending edit", "RPT-08" in uj_txt and "RPT-09" in uj_txt and "may edit description/category or withdraw" not in uj_txt.lower())
     check("ADMIN_API_SPECIFICATION uses typed responses & UserRolesResponse", all(s in admin_api_md for s in ["PaginatedModerationReportsResponse", "PaginatedCollectionRunsResponse", "PaginatedAuditLogsResponse", "ModerationReportResponse", "UserRolesResponse"]))
 
@@ -467,8 +538,14 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           bool(crossing_metric_line) and "is_active = true" in crossing_metric_line and "pilot_area_id" in crossing_metric_line and "road_segment_id IS NULL" in crossing_metric_line and "associated with roads" not in crossing_metric_line.lower(),
           crossing_metric_line)
     roadmap_txt = (root / "docs" / "implementation" / "IMPLEMENTATION_ROADMAP.md").read_text(encoding="utf-8")
-    check("IMPLEMENTATION_ROADMAP references SEC-01..SEC-13 and keeps Phase 3 blocked",
-          "SEC-01" in roadmap_txt and "SEC-13" in roadmap_txt and "SEC-08" not in roadmap_txt and "Phase 3" in roadmap_txt and "BLOCKED" in roadmap_txt)
+    check("IMPLEMENTATION_ROADMAP references SEC-01..SEC-18 and keeps Phase 3 blocked",
+          "SEC-01" in roadmap_txt and "SEC-18" in roadmap_txt and "SEC-08" not in roadmap_txt and "SEC-13" not in roadmap_txt and "Phase 3" in roadmap_txt and "BLOCKED" in roadmap_txt)
+    dep_txt = (root / "docs" / "architecture" / "DEPLOYMENT_AND_OPERATIONS.md").read_text(encoding="utf-8")
+    check("DEPLOYMENT_AND_OPERATIONS selects OCI Always Free A1 candidate and rejects Render",
+          "OCI" in dep_txt and "ap-hyderabad-1" in dep_txt and "Render is rejected" in dep_txt)
+    fb_skill_txt = (root / ".agent" / "skills" / "streetlens-firebase-auth" / "SKILL.md").read_text(encoding="utf-8")
+    check("SECURITY_ARCHITECTURE and firebase-auth skill preserve UNREGISTERED vs INVALID_ARGUMENT rule",
+          all("UNREGISTERED" in t and "INVALID_ARGUMENT" in t for t in [sec_md, fb_skill_txt]))
     prd_report_txt = (root / "docs" / "implementation" / "PRD_COMPLETION_REPORT.md").read_text(encoding="utf-8")
     check("PRD_COMPLETION_REPORT carries explicit HISTORICAL / SUPERSEDED notice",
           "HISTORICAL / SUPERSEDED (NON-AUTHORITATIVE)" in prd_report_txt and "Firebase" in prd_report_txt and "Neon PostgreSQL" in prd_report_txt)
@@ -512,7 +589,16 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("All 13 skills have valid frontmatter and required sections", len(bad_skills) == 0, str(bad_skills))
 
     agents_txt = (root / "AGENTS.md").read_text(encoding="utf-8")
-    check("AGENTS.md explicitly blocks Phase 3 awaiting product-owner approval", "Phase 3 is BLOCKED" in agents_txt and "product-owner approval" in agents_txt)
+    check("AGENTS.md explicitly blocks Phase 3 awaiting product-owner approval", bool(re.search(r"Phase 3\b[^\n]*\bBLOCKED\b", agents_txt)) and "product-owner approval" in agents_txt)
+
+    skill_index_txt = (root / "docs" / "architecture" / "AGENT_SKILL_INDEX.md").read_text(encoding="utf-8")
+    indexed_skills = re.findall(r"`(streetlens-[a-z-]+)`", skill_index_txt)
+    missing_indexed = sorted(set(s for s in indexed_skills if not (root / ".agent" / "skills" / s / "SKILL.md").exists()))
+    check("AGENT_SKILL_INDEX references only existing .agent/skills entries", len(indexed_skills) >= 13 and len(missing_indexed) == 0, str(missing_indexed))
+
+    sql_files = [str(p.relative_to(root)) for p in root.rglob("*.sql")]
+    forbidden_dirs = [d for d in ["apps", "data-pipeline"] if (root / d).exists()]
+    check("No forbidden Phase 3 directories or SQL migration files exist", len(sql_files) == 0 and len(forbidden_dirs) == 0, f"sql={sql_files} dirs={forbidden_dirs}")
 
     print(f"\nTotal checks: {checks} | Failures: {len(failures)}")
     return checks, failures

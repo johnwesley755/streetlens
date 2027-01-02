@@ -8,7 +8,7 @@ description: Enforce OpenAPI 3.0.3 contract-first API development across Spring 
 Load before adding, changing, or reviewing any REST endpoint, DTO schema, pagination model, error contract, or client API call.
 
 ## Purpose & Scope
-Keep `docs/api/openapi.yaml` as the single canonical API contract synchronized 1:1 with `API_SPECIFICATION.md`, `ADMIN_API_SPECIFICATION.md`, mobile UX (`S-01`..`S-10`), and web admin UX.
+Keep `docs/api/openapi.yaml` as the single canonical API contract synchronized 1:1 with `API_SPECIFICATION.md`, `ADMIN_API_SPECIFICATION.md`, mobile UX (`S-01`..`S-12`), and web admin UX.
 
 ## Responsibilities
 - Ensure every operation has unique `operationId`, `summary`, `description`, `tags`, `security`/`x-required-roles` (where protected), typed request/response schemas, and accurate `2xx`/`4xx` status codes.
@@ -53,6 +53,7 @@ Keep `docs/api/openapi.yaml` as the single canonical API contract synchronized 1
 - [ ] Owner `GET /reports/{id}` is strictly owner-only (`x-owner-only: true`) and returns `ReportDetailResponse`; moderators/admins exclusively use `GET /moderation/reports/{id}` (`ModerationReportResponse`).
 - [ ] `POST /auth/firebase-exchange` documents `409 Conflict` (`ACCOUNT_EMAIL_CONFLICT`).
 - [ ] `FlagReportRequest` used on `/flag`, `RejectReportRequest` on `/reject`, `UserRolesResponse` on `/admin/users/{id}/roles`.
+- [ ] Notification & preference endpoints (`NTF-01`..`NTF-08`) enforce `x-owner-only: true`, never accept client `userId`, never return raw `fcmToken`, and document `409 DEVICE_TOKEN_CONFLICT`.
 
 ## Related Skills
 `streetlens-springboot-backend`, `streetlens-flutter-mobile`, `streetlens-admin-web`, `streetlens-documentation-orchestrator`.

@@ -11,7 +11,7 @@
 StreetLens is a mobile-first street intelligence and pedestrian exploration platform. Pedestrians, commuters, and persons with mobility needs along OMR (Perungudi, Kandhanchavadi, Thoraipakkam, Sholinganallur, Navalur) lack reliable, honest pre-trip visibility into footpaths, crossings, surface conditions, and temporary obstructions.
 
 ## 2. Goals & Non-Goals
-- **Goals:** Day-one utility from OpenStreetMap (OSM) baseline; guest-first exploration without login or GPS; honest separation of infrastructure evidence and freshness; authenticated draft-first community reporting with optional Cloudinary photos; moderated public map via lightweight React Web Admin.
+- **Goals:** Day-one utility from OpenStreetMap (OSM) baseline; guest-first exploration without login or GPS; honest separation of infrastructure evidence and freshness; authenticated draft-first community reporting with optional Cloudinary photos; persistent PostgreSQL in-app notifications with opt-in FCM push and Brevo transactional emails; moderated public map via lightweight React Web Admin.
 - **Non-Goals:** AI/CV obstruction detection, social following/leaderboards, inferring pedestrian crowding from vehicle traffic, claiming guaranteed wheelchair accessibility from incomplete OSM tags, real-time claims on periodic OSM data.
 
 ## 3. Target Users & Roles
@@ -45,6 +45,11 @@ StreetLens is a mobile-first street intelligence and pedestrian exploration plat
 - **MOD-001:** Moderators can list `pending`/`flagged` queues, inspect `ModerationReportResponse` with media previews and history, and approve, reject (mandatory reason), flag (mandatory reason), resolve, or expire reports via Web Admin (`apps/admin`). Only `approved` reports appear publicly.
 - **ADM-001:** Administrators can inspect Python OSM collection runs (`ADM-01`), data quality metrics (`ADM-02`), immutable audit logs (`ADM-03`), and manage user roles in PostgreSQL `user_roles` (`ADM-04`).
 - **DATA-001:** Independent Python OSM/Overpass pipeline (`data-pipeline/`) collects, normalizes, validates `EPSG:4326` geometries, and idempotently imports baseline infrastructure without overwriting `user_reports`.
+
+### Notifications & Transactional Email
+- **NOTIF-001:** Authenticated users have a persistent PostgreSQL-backed in-app notification centre (`S-11`, `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`) covering canonical report lifecycle transitions (`report_submitted`, `report_approved`, `report_rejected`, `report_flagged`, `report_resolved`, `report_expired`), plus opt-in notification preferences (`S-12`, `pushEnabled` and `emailReportsEnabled` both defaulting to `false`). Owner-initiated `pending -> withdrawn` (`RPT-09`) produces no redundant notification. Guests browse without login or notification prompts.
+- **NOTIF-002:** Reuses the existing Firebase project via **FCM HTTP v1 / Admin SDK** for optional push delivery (per-device tracking, encrypted token storage with keyed HMAC fingerprint, contextual Android 13+ permission opt-in, iOS APNs support, duplicate-display prevention, `UNREGISTERED`-only token cleanup, logout/account-switch detachment, and explicit soft-delete cleanup).
+- **EMAIL-001:** **Brevo Transactional REST API** (`POST https://api.brevo.com/v3/smtp/email`) delivers mandatory Email OTP (bounded synchronous delivery; zero OTP material stored in DB/outbox) and opt-in non-OTP report lifecycle emails (`email_outbox` with `headers.idempotencyKey` 30-min TTL and atomic `email_daily_usage` quota ledger prioritizing OTP within the 300/day free quota).
 
 ### Offline & Non-Functional Requirements
 - **OFF-001:** Offline banner, cached pilot areas & recent street details, explicit stale-data indicator, no silent report queuing.

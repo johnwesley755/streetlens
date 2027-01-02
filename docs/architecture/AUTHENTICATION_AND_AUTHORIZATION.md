@@ -26,7 +26,7 @@
 
 ### 2.2 Email OTP (Registration & Login)
 1. Client sends `POST /api/v1/auth/otp/request` (`email`, optional `displayName`).
-2. Server enforces per-email/per-IP rate limits and 60-second cooldown, invalidates any prior active challenge for that email, generates a 6-digit `SecureRandom` OTP, computes HMAC-SHA-256 with `OTP_HMAC_SECRET`, stores in `email_otp_challenges`, sends via SMTP, and always returns `202 Accepted` (anti-enumeration).
+2. Server enforces per-email/per-IP rate limits and 60-second cooldown, invalidates any prior active challenge for that email, generates a 6-digit `SecureRandom` OTP, computes HMAC-SHA-256 with `OTP_HMAC_SECRET`, stores in `email_otp_challenges`, reserves an OTP quota slot in `email_daily_usage`, dispatches via the **Brevo Transactional REST API** (`POST https://api.brevo.com/v3/smtp/email`, bounded synchronous delivery with 3s connect / 5s read timeout — raw OTP never persisted in DB/logs/outbox), and always returns `202 Accepted` (anti-enumeration; on transient provider failure the user retries via `/auth/otp/resend` after the 60s cooldown without leaking account existence).
 3. Client submits `POST /api/v1/auth/otp/verify` (`email`, `otp`).
 4. Server checks unexpired, unconsumed challenge and `attempts < 5`, verifies HMAC using `MessageDigest.isEqual`:
    - On mismatch: increments `attempts`; returns `400 Bad Request` (or `429` once exhausted).

@@ -1,6 +1,6 @@
 # StreetLens — Master AI Agent Instructions (`AGENTS.md`)
 
-**Status:** Documentation and agent skills closure complete — **Phase 3 is BLOCKED awaiting explicit product-owner approval.**  
+**Status:** Documentation and agent-skill specification updates completed and validated. **Phase 3 application implementation remains BLOCKED pending separate explicit product-owner approval.**  
 **Rule:** Every AI agent MUST read this file before modifying any documentation or code.
 
 ---
@@ -32,11 +32,13 @@ StreetLens is a mobile-first street intelligence and pedestrian exploration appl
 ## 3. Mandatory Technology Stack
 - **Mobile (`apps/mobile`):** Flutter, Dart, Material 3, Riverpod, GoRouter, Dio, `flutter_secure_storage`, `flutter_map`, Firebase Auth SDK (Google Sign-In). Android first, iOS-compatible.
 - **Backend (`apps/backend`):** Java 21 LTS, Spring Boot 3.x (Modular Monolith), Spring Security, Maven Wrapper (`.\mvnw.cmd`), Spring Data JPA, Hibernate, Flyway, Jakarta Bean Validation, `springdoc-openapi`, Firebase Admin SDK.
-- **Database:** Neon PostgreSQL + PostGIS (`EPSG:4326`), managed via Flyway migrations (`spring.jpa.hibernate.ddl-auto=validate`).
-- **Web Admin (`apps/admin`):** React, Vite, TypeScript static SPA. Node.js/npm is allowed **only** for React frontend tooling.
+- **Database:** Neon PostgreSQL + PostGIS (`EPSG:4326`), managed via Flyway migrations (`spring.jpa.hibernate.ddl-auto=validate`; **PostgreSQL is also the sole source of truth for persistent in-app notification history, preferences, device registrations, outboxes, and daily email quota** — planned `V6`).
+- **Web Admin (`apps/admin`):** React, Vite, TypeScript static SPA (Cloudflare Pages). Node.js/npm is allowed **only** for React frontend tooling.
 - **Media Storage:** Cloudinary (optional report photos; backend-signed direct upload; independent server-side verification; zero secrets in Flutter).
+- **Email & Push:** **Brevo Transactional REST API** (`POST https://api.brevo.com/v3/smtp/email`, backend `api-key` header) replaces generic `SMTP_*` for Email OTP (bounded sync; zero OTP at rest) and opt-in lifecycle emails. Existing **Firebase project + FCM HTTP v1 / Admin SDK** delivers optional push notifications (no Firestore/legacy server keys).
+- **Backend Hosting Candidate:** **OCI Always Free Ampere A1** (`ap-hyderabad-1` preferred candidate, ARM64 + Caddy; capacity/reclamation/card-verification apply; **Render is rejected**).
 - **Data Pipeline (`data-pipeline/`):** Python 3.11+ (`osmnx`, `geopandas`, `shapely`, `httpx`, `pandas`, `psycopg`). Independent of Spring Boot API.
-- **Prohibited:** Express, Fastify, Node.js backend, Supabase Auth, Supabase JWT, Firebase database, direct database access from Flutter, microservices for MVP.
+- **Prohibited:** Express, Fastify, Node.js backend, Render hosting, Supabase Auth, Supabase JWT, Firebase database/Firestore, Redis/RabbitMQ/paid queues, direct database access from Flutter, microservices for MVP.
 
 ---
 
@@ -64,9 +66,9 @@ When two documents conflict, resolve the conflict against these authoritative so
 ---
 
 ## 6. Secret Management & Security
-- **Zero secrets in Flutter:** Never embed Firebase service-account JSON, RSA JWT private keys, `OTP_HMAC_SECRET`, Neon DB credentials, or `CLOUDINARY_API_SECRET` in `apps/mobile` or `apps/admin`.
+- **Zero secrets in Flutter:** Never embed Firebase service-account JSON, RSA JWT private keys, `OTP_HMAC_SECRET`, `BREVO_API_KEY`, `DEVICE_TOKEN_HMAC_KEY`, `DEVICE_TOKEN_ENCRYPTION_KEY`, Neon DB credentials, or `CLOUDINARY_API_SECRET` in `apps/mobile` or `apps/admin`.
 - **Ownership:** Every user-owned resource enforces `user_id = principal.id` server-side.
-- **Logging:** Never log JWTs, refresh tokens, OTPs, SMTP passwords, or private keys.
+- **Logging:** Never log JWTs, refresh tokens, OTPs, `BREVO_API_KEY`, encryption keys, FCM registration tokens, or private keys.
 
 ---
 

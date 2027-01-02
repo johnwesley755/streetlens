@@ -54,3 +54,18 @@ Every MVP feature must satisfy these verifiable criteria before release (verifie
 ## AC-08: Account Deletion (`USR-001`)
 - **Given** an authenticated user calls `DELETE /api/v1/users/me`,
 - **Then** `user_profiles` is soft-deleted/anonymized, all `refresh_tokens` are revoked, `audit_logs` records the deletion, and Firebase identity is deleted if present.
+
+## AC-09: Brevo Transactional Email OTP & Quota Reservation (`EMAIL-001`)
+- **Given** a user requests or resends an Email OTP,
+- **Then** Spring Boot atomically reserves quota in `email_daily_usage` (preserving OTP headroom over optional lifecycle emails), sends via bounded synchronous `POST https://api.brevo.com/v3/smtp/email` (`api-key` header), stores **zero** raw/encrypted OTP material in DB/logs/outbox, and always returns `202 Accepted` (anti-enumeration).
+
+## AC-10: Persistent In-App Notifications, Opt-In Preferences & FCM Delivery (`NOTIF-001`, `NOTIF-002`)
+- **Given** a valid report state transition (`RPT-08`, `MOD-03`..`MOD-07`) commits,
+- **Then** a persistent `notifications` row and outbox jobs commit atomically (owner `RPT-09` withdrawal produces no notification; rolled-back transitions produce **zero** rows).
+- **And** `pushEnabled` and `emailReportsEnabled` both default to `false` (explicit opt-in; guests are never prompted).
+- **And** per-device `notification_deliveries` retries only failed devices, deactivates tokens **only** on `UNREGISTERED` (never blindly on `INVALID_ARGUMENT`), prevents duplicate foreground/background displays, and sends minimal non-sensitive payload IDs only.
+
+## AC-11: Soft-Delete Notification Cleanup & Account-Switch Isolation (`USR-001`, `NOTIF-002`)
+- **Given** User A deletes their account (`DELETE /api/v1/users/me`) or logs out,
+- **Then** `device_registrations` are explicitly revoked with `fcm_token_encrypted = NULL`, preferences reset to `false`/`false`, `notifications` are purged, `email_outbox.payload_json` is scrubbed, pending deliveries/emails move to `skipped`, in-flight workers re-check `account_status == 'active'`, and Firebase Auth deletion executes **after commit**.
+- **And** if User B attempts to register a token still active under User A, the API returns `409 Conflict` (`DEVICE_TOKEN_CONFLICT`) rather than silently reassigning it.
