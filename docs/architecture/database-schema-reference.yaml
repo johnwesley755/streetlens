@@ -305,8 +305,8 @@ tables:
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
       user_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: CASCADE }
-      fcm_token_hash: { type: char(64), nullable: true, description: "Keyed HMAC-SHA-256 fingerprint (DEVICE_TOKEN_HMAC_KEY + hmac_key_version) unique ONLY among active registrations via partial unique index uq_device_reg_active_token_hash; set to NULL on revocation, logout, soft-delete, or UNREGISTERED so re-registration by another account is never permanently blocked." }
-      hmac_key_version: { type: smallint, nullable: false, default: 1, check: "hmac_key_version >= 1", description: "Version of DEVICE_TOKEN_HMAC_KEY used to compute fcm_token_hash; supports controlled dual-read rotation and background re-keying." }
+      fcm_token_hash: { type: char(64), nullable: true, description: "Keyed HMAC-SHA-256 fingerprint (DEVICE_TOKEN_HMAC_KEY + hmac_key_version) unique ONLY among active registrations via partial unique index uq_device_reg_active_token_hash; set to NULL on revocation, logout, soft-delete, or UNREGISTERED so re-registration by another account is never permanently blocked. Note: during HMAC key rotation overlap, concurrency protection requires pg_advisory_xact_lock(DEVICE_REG_ROTATION_LOCK_ID) + dual-version lookup because the same token produces distinct hashes under different keys." }
+      hmac_key_version: { type: smallint, nullable: false, default: 1, check: "hmac_key_version >= 1", description: "Version of DEVICE_TOKEN_HMAC_KEY used to compute fcm_token_hash; new writes always use active version; dual-read rotation and background re-key job execute under pg_advisory_xact_lock(DEVICE_REG_ROTATION_LOCK_ID) until zero active rows remain below current version." }
       fcm_token_encrypted: { type: text, nullable: true, description: "AES-256-GCM ciphertext (DEVICE_TOKEN_ENCRYPTION_KEY + encryption_key_version); NULL after revocation, logout, soft-delete, or UNREGISTERED." }
       encryption_key_version: { type: smallint, nullable: false, default: 1, check: "encryption_key_version >= 1", description: "Version of DEVICE_TOKEN_ENCRYPTION_KEY used to encrypt fcm_token_encrypted; rotated independently of hmac_key_version." }
       platform: { type: varchar(16), nullable: false, check: "platform IN ('android','ios')" }
@@ -412,7 +412,7 @@ tables:
       - { name: idx_email_outbox_user_id, columns: [user_id], type: btree }
 
   email_daily_usage:
-    purpose: Atomic daily quota ledger aligned to BREVO_QUOTA_TIMEZONE (matching Brevo Settings > General; NOT assumed fixed UTC unless configured). Counters represent pessimistic reserved send attempts covering ALL Brevo transactional sends (OTP + lifecycle) to protect OTP/security headroom within the 300/day free quota.
+    purpose: Atomic daily quota ledger aligned to explicitly configured BREVO_QUOTA_TIMEZONE (matching Brevo Settings > General; fail-fast startup validation with NO implicit UTC default). Counters represent pessimistic reserved send attempts covering ALL Brevo transactional sends (OTP + lifecycle) to protect OTP/security headroom within the 300/day free quota.
     primary_key: [usage_date]
     columns:
       usage_date: { type: date, nullable: false, pk: true }

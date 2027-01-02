@@ -544,7 +544,7 @@ paths:
       operationId: authLogout
       tags: [Auth]
       summary: Single-device logout
-      description: Atomically revokes the submitted refresh token family and, when deviceRegistrationId is provided, verifies ownership and revokes that device registration (clearing fcm_token_hash and fcm_token_encrypted) and skips its pending notification deliveries.
+      description: Atomically revokes the submitted refresh token family and, when deviceRegistrationId is provided, verifies ownership and revokes that device registration (clearing fcm_token_hash and fcm_token_encrypted) and skips its pending notification deliveries. Client calls FirebaseMessaging.instance.deleteToken() after 204 confirmation (or records non-secret pending_device_cleanup marker if offline; never claims remote revocation without 204).
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LogoutRequest' } } } }
@@ -989,7 +989,7 @@ paths:
       operationId: notifRegisterDevice
       tags: [Notifications]
       summary: Register or refresh own FCM device registration
-      description: Registers an FCM token for the authenticated caller using versioned keyed HMAC-SHA-256 fingerprint (partial unique index on active rows only) and versioned AES-256-GCM encryption at rest. Syncs permissionStatus (setting denied/unknown cancels pending deliveries for this device). Allows re-registration after legitimate logout/revocation (creates a new row; prior delivery history is never transferred). Returns 409 DEVICE_TOKEN_CONFLICT if the token is currently active under another account. Transactionally safe under concurrent requests; never accepts client userId.
+      description: Registers an FCM token for the authenticated caller using versioned keyed HMAC-SHA-256 fingerprint (partial unique index on active rows only) and versioned AES-256-GCM encryption at rest. During HMAC rotation overlap, serializes under pg_advisory_xact_lock(DEVICE_REG_ROTATION_LOCK_ID) and checks both current and previous key versions (never relying on the partial unique index alone across different key versions). Syncs permissionStatus (setting denied/unknown cancels pending deliveries for this device). Allows re-registration after legitimate logout/revocation (creates a new row; prior delivery history is never transferred). Returns 409 DEVICE_TOKEN_CONFLICT if active under another account; fails closed with 409 on unexpected multi-row match; never accepts client userId.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       x-owner-only: true

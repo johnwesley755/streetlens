@@ -406,7 +406,7 @@ class TestDocumentationValidator(unittest.TestCase):
     def test_detects_stale_sec08_in_implementation_roadmap(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = self._copy_repo(tmp)
-            self._mutate(r, "docs/implementation/IMPLEMENTATION_ROADMAP.md", "`SEC-01`..`SEC-20`", "`SEC-01`..`SEC-08`")
+            self._mutate(r, "docs/implementation/IMPLEMENTATION_ROADMAP.md", "`SEC-01`..`SEC-22`", "`SEC-01`..`SEC-08`")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("IMPLEMENTATION_ROADMAP" in f for f in failures))
 
@@ -641,6 +641,69 @@ class TestDocumentationValidator(unittest.TestCase):
                          "# removed")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("SMTP_*" in f for f in failures))
+
+    def test_detects_missing_hmac_rotation_concurrency_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/SECURITY_ARCHITECTURE.md",
+                         "pg_advisory_xact_lock(DEVICE_REG_ROTATION_LOCK_ID)",
+                         "rely on partial unique index only")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("rotation concurrency lock" in f for f in failures))
+
+    def test_detects_missing_offline_logout_pending_cleanup_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/AUTHENTICATION_AND_AUTHORIZATION.md",
+                         "pending_device_cleanup",
+                         "ignore_offline_failure")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("Offline logout recovery" in f for f in failures))
+
+    def test_detects_missing_sec22_confirmed_logout_no_old_push_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/testing/SECURITY_TEST_MATRIX.md",
+                         "`SEC-22`",
+                         "`SEC-99`")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("Offline logout recovery" in f for f in failures))
+
+    def test_detects_hardcoded_brevo_quota_timezone_utc_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, ".env.example",
+                         "BREVO_QUOTA_TIMEZONE=replace-with-brevo-account-iana-timezone",
+                         "BREVO_QUOTA_TIMEZONE=UTC")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("BREVO_QUOTA_TIMEZONE=UTC" in f for f in failures))
+
+    def test_detects_missing_brevo_quota_timezone_in_env_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, ".env.example",
+                         "BREVO_QUOTA_TIMEZONE=replace-with-brevo-account-iana-timezone",
+                         "# removed timezone")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("BREVO_QUOTA_TIMEZONE" in f for f in failures))
+
+    def test_detects_wrong_brevo_api_key_url_cited_for_quota_or_retention(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/DEPLOYMENT_AND_OPERATIONS.md",
+                         "| **Brevo** | API key management | https://help.brevo.com/hc/en-us/articles/209467485-Create-and-manage-your-API-keys |",
+                         "| **Brevo** | API key management, Free 300/day quota, DKIM/DMARC & retention | https://help.brevo.com/hc/en-us/articles/209467485-Create-and-manage-your-API-keys |")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("accurate direct official" in f for f in failures))
+
+    def test_detects_missing_brevo_idempotency_source_url(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/DEPLOYMENT_AND_OPERATIONS.md",
+                         "https://developers.brevo.com/docs/heterogenous-versions-batch-emails",
+                         "https://example.com/wrong")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("accurate direct official" in f for f in failures))
 
 if __name__ == "__main__":
     unittest.main()

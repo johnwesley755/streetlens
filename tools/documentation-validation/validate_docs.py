@@ -444,6 +444,11 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
                   "DEVICE_TOKEN_ENCRYPTION_KEY=", "DEVICE_TOKEN_ENCRYPTION_KEY_VERSION=",
               ]),
               str(stale_smtp))
+        tz_match = re.search(r"^BREVO_QUOTA_TIMEZONE=(.+)$", active_env_lines, re.MULTILINE)
+        tz_val = tz_match.group(1).strip() if tz_match else ""
+        check(".env.example does not hardcode an implicit BREVO_QUOTA_TIMEZONE=UTC default",
+              bool(tz_val) and tz_val.upper() != "UTC" and "replace-with-" in tz_val.lower(),
+              tz_val)
 
     # --- Product, API Parity, Journeys & Traceability ---
     prd_txt = (root / "docs" / "product" / "PRD.md").read_text(encoding="utf-8")
@@ -560,8 +565,8 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           bool(crossing_metric_line) and "is_active = true" in crossing_metric_line and "pilot_area_id" in crossing_metric_line and "road_segment_id IS NULL" in crossing_metric_line and "associated with roads" not in crossing_metric_line.lower(),
           crossing_metric_line)
     roadmap_txt = (root / "docs" / "implementation" / "IMPLEMENTATION_ROADMAP.md").read_text(encoding="utf-8")
-    check("IMPLEMENTATION_ROADMAP references SEC-01..SEC-20 and keeps Phase 3 blocked",
-          "SEC-01" in roadmap_txt and "SEC-20" in roadmap_txt and "SEC-08" not in roadmap_txt and "SEC-13" not in roadmap_txt and "Phase 3" in roadmap_txt and "BLOCKED" in roadmap_txt)
+    check("IMPLEMENTATION_ROADMAP references SEC-01..SEC-22 and keeps Phase 3 blocked",
+          "SEC-01" in roadmap_txt and "SEC-22" in roadmap_txt and "SEC-08" not in roadmap_txt and "SEC-13" not in roadmap_txt and "Phase 3" in roadmap_txt and "BLOCKED" in roadmap_txt)
     dep_txt = (root / "docs" / "architecture" / "DEPLOYMENT_AND_OPERATIONS.md").read_text(encoding="utf-8")
     check("DEPLOYMENT_AND_OPERATIONS selects OCI Always Free A1 candidate and rejects Render",
           "OCI" in dep_txt and "ap-hyderabad-1" in dep_txt and "Render is rejected" in dep_txt)
@@ -570,15 +575,26 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
         "https://developers.brevo.com/reference/send-transac-email",
         "https://developers.brevo.com/docs/api-limits",
         "https://developers.brevo.com/docs/how-it-works",
+        "https://developers.brevo.com/docs/heterogenous-versions-batch-emails",
+        "https://help.brevo.com/hc/en-us/articles/8292912279954-Add-or-remove-emails-from-your-plan",
+        "https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC",
+        "https://help.brevo.com/hc/en-us/articles/4415743225746-Configure-a-custom-retention-period-for-your-transactional-logs-and-email-previews",
+        "https://help.brevo.com/hc/en-us/articles/209467485-Create-and-manage-your-API-keys",
         "https://firebase.google.com/docs/cloud-messaging/send-message",
         "https://firebase.google.com/docs/cloud-messaging/flutter/receive",
         "https://www.meity.gov.in/data-protection/dpdp-rules-2025",
         "https://www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf",
     ]
     missing_urls = [u for u in required_official_urls if u not in dep_txt]
-    check("DEPLOYMENT_AND_OPERATIONS includes direct official provider and regulatory source URLs",
-          "Official Provider & Regulatory Source References" in dep_txt and len(missing_urls) == 0,
-          str(missing_urls))
+    wrong_brevo_api_key_line = any(
+        "209467485" in ln and any(bad in ln.lower() for bad in ["quota", "300/day", "dkim", "dmarc", "retention"])
+        for ln in dep_txt.splitlines()
+    )
+    check("DEPLOYMENT_AND_OPERATIONS includes accurate direct official provider and regulatory source URLs",
+          "Official Provider & Regulatory Source References" in dep_txt
+          and len(missing_urls) == 0
+          and not wrong_brevo_api_key_line,
+          f"missing={missing_urls} wrong_209467485={wrong_brevo_api_key_line}")
     logout_req_props = schemas.get("LogoutRequest", {}).get("properties", {})
     logout_desc = paths.get("/auth/logout", {}).get("post", {}).get("description", "")
     logout_all_desc = paths.get("/auth/logout-all", {}).get("post", {}).get("description", "")
@@ -592,11 +608,21 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           and "quota_reserved_date" in df_txt
           and "ambiguous timeouts" in df_txt.lower()
           and "do **not** claim exactly-once" in df_txt.lower())
-    check("SECURITY_ARCHITECTURE documents independent HMAC/encryption key rotation and Brevo ambiguous-timeout retention",
+    check("SECURITY_ARCHITECTURE documents independent HMAC/encryption key rotation, rotation concurrency lock, and Brevo ambiguous-timeout retention",
           "hmac_key_version" in sec_md and "encryption_key_version" in sec_md
+          and "pg_advisory_xact_lock(DEVICE_REG_ROTATION_LOCK_ID)" in sec_md
           and "ambiguous timeouts" in sec_md.lower()
           and "BREVO_QUOTA_TIMEZONE" in sec_md
+          and "fail-fast startup validation" in sec_md.lower()
           and "permission_status == 'granted'" in sec_md)
+    check("Offline logout recovery workflow uses pending_device_cleanup and deleteToken() without falsely claiming remote revocation",
+          "pending_device_cleanup" in auth_md
+          and "FirebaseMessaging.instance.deleteToken()" in auth_md
+          and "pending_device_cleanup" in ux_txt
+          and "deleteToken()" in ux_txt
+          and "never claim remote revocation" in ux_txt.lower()
+          and "SEC-21" in (root / "docs" / "testing" / "SECURITY_TEST_MATRIX.md").read_text(encoding="utf-8")
+          and "SEC-22" in (root / "docs" / "testing" / "SECURITY_TEST_MATRIX.md").read_text(encoding="utf-8"))
     fb_skill_txt = (root / ".agent" / "skills" / "streetlens-firebase-auth" / "SKILL.md").read_text(encoding="utf-8")
     check("SECURITY_ARCHITECTURE and firebase-auth skill preserve UNREGISTERED vs INVALID_ARGUMENT rule",
           all("UNREGISTERED" in t and "INVALID_ARGUMENT" in t for t in [sec_md, fb_skill_txt]))

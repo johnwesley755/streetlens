@@ -45,7 +45,7 @@ Ensure privacy-by-design, least privilege, and zero secret exposure across Mobil
 - Audit log failure on moderation/role mutation -> roll back transaction so no unaudited privileged change persists.
 
 ## Testing & Validation Requirements
-- Verify all `SEC-01`..`SEC-20` cases in `docs/testing/SECURITY_TEST_MATRIX.md` after Phase 3 approval.
+- Verify all `SEC-01`..`SEC-22` cases in `docs/testing/SECURITY_TEST_MATRIX.md` after Phase 3 approval.
 
 ## Completion Checklist
 - [ ] Zero secrets in `.env.example`, docs, or client apps.
