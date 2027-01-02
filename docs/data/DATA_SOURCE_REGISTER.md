@@ -1,4 +1,4 @@
-# StreetLens — Data Source Register (Phase 2.3)
+# StreetLens — Data Source Register
 
 | Source | Status | License / Rights | Purpose | Limitations |
 |---|---|---|---|---|

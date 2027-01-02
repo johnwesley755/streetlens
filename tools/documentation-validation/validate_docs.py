@@ -727,8 +727,15 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("AGENT_SKILL_INDEX references only existing .agent/skills entries", len(indexed_skills) >= 13 and len(missing_indexed) == 0, str(missing_indexed))
 
     sql_files = [str(p.relative_to(root)) for p in root.rglob("*.sql")]
-    forbidden_dirs = [d for d in ["apps", "data-pipeline"] if (root / d).exists()]
-    check("No forbidden Phase 3 directories or SQL migration files exist", len(sql_files) == 0 and len(forbidden_dirs) == 0, f"sql={sql_files} dirs={forbidden_dirs}")
+    allowed_backend_sql = all(p.replace("\\", "/").startswith("apps/backend/src/main/resources/db/migration/") for p in sql_files)
+    unapproved_dirs = [d for d in ["apps/mobile", "apps/admin", "data-pipeline"] if (root / d).exists()]
+    check("Only explicitly approved Phase 3 scope (apps/backend & Flyway migrations) exists",
+          allowed_backend_sql and len(unapproved_dirs) == 0,
+          f"sql={sql_files} unapproved_dirs={unapproved_dirs}")
+    check("P3-0 contracts present (ADM-05 /admin/users, RPT-10 delete media, GEO-07 0.15 deg bbox cap)",
+          "/admin/users" in paths and "get" in paths["/admin/users"]
+          and "/reports/{id}/media/{mediaId}" in paths and "delete" in paths["/reports/{id}/media/{mediaId}"]
+          and "0.15" in paths.get("/map/geojson", {}).get("get", {}).get("description", ""))
 
     print(f"\nTotal checks: {checks} | Failures: {len(failures)}")
     return checks, failures

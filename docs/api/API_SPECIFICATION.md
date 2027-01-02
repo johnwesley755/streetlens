@@ -35,7 +35,7 @@
 - `GEO-04` `GET /api/v1/streets/nearby` (`?lat=&lon=&radiusM=500`, max `2000`) -> `200` `StreetResponse[]`
 - `GEO-05` `GET /api/v1/streets/{id}` -> `200` `StreetDetailResponse` (includes `pilotAreaName`, `footpathStatus`, `accessibilityStatus`, `wheelchairAccess`, `tactilePaving`, `segments`, `crossings`, `sourceName`, `sourceModifiedAt`, `retrievedAt`, nullable `observedAt`, `freshnessState`, `approvedReports`), `404`
 - `GEO-06` `GET /api/v1/segments/{id}` -> `200` `RoadSegmentResponse`, `404`
-- `GEO-07` `GET /api/v1/map/geojson` (`?bbox=minLon,minLat,maxLon,maxLat&layers=footpaths,crossings,obstructions`) -> `200` `GeoJsonFeatureCollection`
+- `GEO-07` `GET /api/v1/map/geojson` (`?bbox=minLon,minLat,maxLon,maxLat&layers=footpaths,crossings,obstructions`; max span `<= 0.15 deg` lat/lon) -> `200` `GeoJsonFeatureCollection`, `400`
 
 ## 5. Reports (Authenticated; Ownership Enforced)
 - `RPT-01` `POST /api/v1/reports` | Body: `ReportCreateRequest` -> `201` `ReportResponse` (`status: draft`), `401`, `403`
@@ -47,6 +47,7 @@
 - `RPT-07` `POST /api/v1/reports/{id}/media` | Body: `ReportMediaConfirmRequest` (`cloudinaryPublicId` only; backend independently verifies with Cloudinary) -> `201` `ReportResponse`, `400`, `401`, `403`, `409`
 - `RPT-08` `POST /api/v1/reports/{id}/submit` (`draft` -> `pending`, 0–3 photos valid) -> `200` `ReportResponse`, `401`, `403`, `409`
 - `RPT-09` `POST /api/v1/reports/{id}/withdraw` (`pending` -> `withdrawn`, appends `report_status_history`) -> `200` `ReportResponse`, `401`, `403`, `409`
+- `RPT-10` `DELETE /api/v1/reports/{id}/media/{mediaId}` (owner only, `draft` only; removes one attached photo and schedules async Cloudinary cleanup) -> `204` (`Media removed`), `401`, `403`, `404`, `409`
 
 ## 6. Report State Machine (Authoritative)
 Allowed states: `draft`, `pending`, `approved`, `rejected`, `flagged`, `resolved`, `expired`, `withdrawn`.
@@ -98,4 +99,4 @@ Event identity uses `report_status_history.id` (`dedup_key`). No notification or
 | `approved -> expired` | `MOD-07` | Owner | Yes | If `pushEnabled` | No | Low urgency; preserves 300/day quota |
 
 ## 8. Moderation & Administration
-See [ADMIN_API_SPECIFICATION.md](ADMIN_API_SPECIFICATION.md) (`MOD-01`..`MOD-07`, `ADM-01`..`ADM-04`).
+See [ADMIN_API_SPECIFICATION.md](ADMIN_API_SPECIFICATION.md) (`MOD-01`..`MOD-07`, `ADM-01`..`ADM-05`).

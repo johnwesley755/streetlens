@@ -12,7 +12,7 @@ Keep `docs/api/openapi.yaml` as the single canonical API contract synchronized 1
 
 ## Responsibilities
 - Ensure every operation has unique `operationId`, `summary`, `description`, `tags`, `security`/`x-required-roles` (where protected), typed request/response schemas, and accurate `2xx`/`4xx` status codes.
-- Maintain typed pagination models (`PaginatedStreetsResponse`, `PaginatedReportsResponse`, `PaginatedModerationReportsResponse`, `PaginatedCollectionRunsResponse`, `PaginatedAuditLogsResponse`).
+- Maintain typed pagination models (`PaginatedStreetsResponse`, `PaginatedReportsResponse`, `PaginatedModerationReportsResponse`, `PaginatedCollectionRunsResponse`, `PaginatedAuditLogsResponse`, `PaginatedNotificationsResponse`, `PaginatedAdminUsersResponse`).
 - Maintain strict GeoJSON (`GeoJsonPosition`, `GeoJsonPoint`, `GeoJsonLineString`, `GeoJsonPolygon`, `GeoJsonFeature`, `GeoJsonFeatureCollection`).
 
 ## Required Files to Read

@@ -463,6 +463,26 @@ components:
         size: { type: integer }
         totalElements: { type: integer }
         totalPages: { type: integer }
+    AdminUserSummaryResponse:
+      type: object
+      required: [id, email, displayName, accountStatus, roles, createdAt]
+      description: 'Admin-only user lookup summary for role management (ADM-05). Never exposes password/OTP hashes, refresh tokens, Firebase UID, or FCM tokens.'
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        accountStatus: { type: string, enum: [active, suspended, deleted] }
+        roles: { type: array, items: { type: string, enum: [user, moderator, admin] } }
+        createdAt: { type: string, format: date-time }
+    PaginatedAdminUsersResponse:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/AdminUserSummaryResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
 paths:
   /health:
     get:
@@ -682,12 +702,13 @@ paths:
       operationId: geoMapGeoJson
       tags: [Geography]
       summary: GeoJSON map data
-      description: Returns GeoJSON FeatureCollection for the requested bounding box and layers.
+      description: Returns GeoJSON FeatureCollection for the requested bounding box (max span <= 0.15 deg lat and lon to prevent full-table scans) and layers.
       parameters:
-        - { name: bbox, in: query, required: true, schema: { type: string } }
+        - { name: bbox, in: query, required: true, schema: { type: string }, description: 'minLon,minLat,maxLon,maxLat; span must be > 0 and <= 0.15 degrees in both latitude and longitude.' }
         - { name: layers, in: query, schema: { type: string } }
       responses:
         '200': { description: GeoJSON FeatureCollection, content: { application/json: { schema: { $ref: '#/components/schemas/GeoJsonFeatureCollection' } } } }
+        '400': { description: Invalid or oversized bbox (span > 0.15 deg), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /reports:
     post:
       operationId: reportCreate
@@ -820,6 +841,24 @@ paths:
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '409': { description: Duplicate asset or report not in draft status, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /reports/{id}/media/{mediaId}:
+    delete:
+      operationId: reportMediaDelete
+      tags: [Reports]
+      summary: Remove a photo from own draft report
+      description: Deletes a single verified photo attachment from the caller's own draft report (RPT-10) and schedules asynchronous Cloudinary asset cleanup. Prohibited once submitted (409 Conflict).
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [user, moderator, admin]
+      x-owner-only: true
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: mediaId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Media removed }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { description: Report or media item not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Report is not in draft status, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /moderation/reports:
     get:
       operationId: modListQueue
@@ -968,6 +1007,22 @@ paths:
         - { name: size, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 50 } }
       responses:
         '200': { description: Audit logs, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedAuditLogsResponse' } } } }
+        '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [Admin]
+      summary: Search/list users for role management
+      description: Returns paginated admin-only user summaries (optional email filter) for locating user IDs before PATCH /admin/users/{id}/roles. Never exposes tokens, hashes, or Firebase UIDs.
+      security: [{ bearerAuth: [] }]
+      x-required-roles: [admin]
+      parameters:
+        - { name: email, in: query, required: false, schema: { type: string, maxLength: 255 } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
+      responses:
+        '200': { description: Users page, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedAdminUsersResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '403': { description: Forbidden, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /admin/users/{id}/roles:

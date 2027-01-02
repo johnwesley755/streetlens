@@ -1,4 +1,4 @@
-# StreetLens — Testing Strategy (Phase 2)
+# StreetLens — Testing Strategy
 
 ## 1. Test Pyramid & Frameworks
 - **Spring Boot (`apps/backend`):** JUnit 5 + Spring Boot Test + MockMvc + Testcontainers/Neon test DB (controller, service, repository, Spring Security JWT/Firebase, RBAC, BOLA/IDOR, Flyway `V1`..`V6` migration tests, partial unique index & re-registration after logout, dual HMAC/encryption key rotation, mocked Brevo REST + pessimistic quota ledger + `BREVO_QUOTA_TIMEZONE` + `idempotencyKey`, mocked FCM HTTP v1 `UNREGISTERED` vs `INVALID_ARGUMENT`, pure-DB `notification_outbox` expansion with `permission_status='granted'`, `SKIP LOCKED` + fencing `claim_token` delivery/email recovery, soft-delete cleanup, rollback isolation).

@@ -29,7 +29,7 @@ Deliver a genuine, native, outdoor-legible Android-first (iOS-compatible) Flutte
 - Guest browsing (`S-04`..`S-07`) must work without login or GPS using `GEO-08` (`GET /api/v1/areas/{slug}/streets`).
 
 ## Workflow
-1. Read target screen spec (`S-01`..`S-10`) and OpenAPI DTOs.
+1. Read target screen spec (`S-01`..`S-12`) and OpenAPI DTOs.
 2. Add typed data models + repository methods consuming central Dio client.
 3. Add Riverpod `AsyncNotifier` / `FutureProvider` managing loading/data/error/offline states.
 4. Build accessible Material 3 UI (`>= 48x48dp` targets, WCAG AA contrast, `Semantics` labels, 200% font scale).

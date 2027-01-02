@@ -1,14 +1,13 @@
 # StreetLens — Master AI Agent Instructions (`AGENTS.md`)
 
-**Status:** Documentation and agent-skill specification updates completed and validated. **Phase 3 application implementation remains BLOCKED pending separate explicit product-owner approval.**  
+**Status:** Phase 3 **P3-0 / P3-1** (local documentation micro-fixes, `apps/backend` scaffold, and Flyway `V1`..`V6` SQL migrations) **approved by product owner**. Cloud provisioning, deployments, and `apps/mobile`/`apps/admin`/`data-pipeline` remain **BLOCKED** pending separate explicit product-owner approval.  
 **Rule:** Every AI agent MUST read this file before modifying any documentation or code.
 
 ---
 
 ## 1. Phase 3 Approval Gate (Mandatory)
-- **No application implementation is currently authorized.**
-- Do NOT create `apps/backend`, `apps/mobile`, `apps/admin`, `data-pipeline`, Flyway SQL migrations, live database objects, credentials, or deployments unless the product owner explicitly approves Phase 3 in a new instruction.
-- Authorized work right now is limited to documentation, OpenAPI/schema specifications, agent skills, safe `.env.example` placeholders, and documentation validation scripts/tests.
+- **Local P3-0 / P3-1 is authorized:** creating `apps/backend` (Java 21 + Spring Boot 3.x + Maven Wrapper + Flyway `V1`..`V6` SQL migrations) and applying P3-0 contract/doc fixes (`ADM-05`, `RPT-10`, `GEO-07` `0.15 deg` cap).
+- **Still BLOCKED:** Do NOT create `apps/mobile`, `apps/admin`, `data-pipeline`, live database objects, real credentials, cloud resources, or deployments without separate explicit product-owner approval.
 
 ---
 

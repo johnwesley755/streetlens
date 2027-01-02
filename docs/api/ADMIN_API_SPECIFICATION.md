@@ -22,3 +22,4 @@
 | `ADM-02` | `GET` | `/api/v1/admin/data-quality` | `?areaSlug=<optional string>` | `DataQualityMetricsResponse[]` | `200`, `401`, `403` |
 | `ADM-03` | `GET` | `/api/v1/admin/audit-logs` | `?page=0&size=50` (`page>=0`; `size 1..50`) | `PaginatedAuditLogsResponse` | `200`, `401`, `403` |
 | `ADM-04` | `PATCH` | `/api/v1/admin/users/{id}/roles` | `UserRoleUpdateRequest` (`roles[]`) | `UserRolesResponse` | `200`, `401`, `403` |
+| `ADM-05` | `GET` | `/api/v1/admin/users` | `?email=<optional>&page=0&size=20` (`page>=0`; `size 1..50`) | `PaginatedAdminUsersResponse` | `200`, `401`, `403` |

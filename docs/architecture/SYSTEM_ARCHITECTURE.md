@@ -1,4 +1,4 @@
-# StreetLens — System Architecture (Phase 2)
+# StreetLens — System Architecture
 
 ## 1. High-Level Architecture
 StreetLens uses a decoupled 4-component architecture:

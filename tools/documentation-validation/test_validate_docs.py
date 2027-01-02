@@ -577,7 +577,7 @@ class TestDocumentationValidator(unittest.TestCase):
             r = self._copy_repo(tmp)
             (r / "V6__notifications_and_devices.sql").write_text("-- forbidden", encoding="utf-8")
             _, failures = run_validation(r, verbose=False)
-            self.assertTrue(any("SQL migration" in f for f in failures))
+            self.assertTrue(any("Only explicitly approved Phase 3 scope" in f for f in failures))
 
     def test_detects_blocking_global_unique_fcm_token_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
