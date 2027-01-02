@@ -57,15 +57,17 @@ Every MVP feature must satisfy these verifiable criteria before release (verifie
 
 ## AC-09: Brevo Transactional Email OTP & Quota Reservation (`EMAIL-001`)
 - **Given** a user requests or resends an Email OTP,
-- **Then** Spring Boot atomically reserves quota in `email_daily_usage` (preserving OTP headroom over optional lifecycle emails), sends via bounded synchronous `POST https://api.brevo.com/v3/smtp/email` (`api-key` header), stores **zero** raw/encrypted OTP material in DB/logs/outbox, and always returns `202 Accepted` (anti-enumeration).
+- **Then** Spring Boot atomically reserves quota in `email_daily_usage` (pessimistic reservations aligned to `BREVO_QUOTA_TIMEZONE` matching Brevo `Settings > General`, protecting OTP headroom over optional lifecycle emails; known pre-acceptance rejections release capacity; ambiguous timeouts/`5xx` retain reservation; `duplicate_parameter` never double-counts; lifecycle deferral never burns `attempts`), sends via bounded synchronous `POST https://api.brevo.com/v3/smtp/email` (`api-key` header), stores **zero** raw/encrypted OTP material in DB/logs/outbox, and always returns `202 Accepted` (anti-enumeration).
 
 ## AC-10: Persistent In-App Notifications, Opt-In Preferences & FCM Delivery (`NOTIF-001`, `NOTIF-002`)
 - **Given** a valid report state transition (`RPT-08`, `MOD-03`..`MOD-07`) commits,
 - **Then** a persistent `notifications` row and outbox jobs commit atomically (owner `RPT-09` withdrawal produces no notification; rolled-back transitions produce **zero** rows).
 - **And** `pushEnabled` and `emailReportsEnabled` both default to `false` (explicit opt-in; guests are never prompted).
-- **And** per-device `notification_deliveries` retries only failed devices, deactivates tokens **only** on `UNREGISTERED` (never blindly on `INVALID_ARGUMENT`), prevents duplicate foreground/background displays, and sends minimal non-sensitive payload IDs only.
+- **And** push fanout expands strictly to devices passing all 5 checks (`account_status == 'active'`, `push_enabled == true`, `is_active == true`, **`permission_status == 'granted'`**, matching `user_id`); `unknown`/`denied` devices receive no delivery jobs while PostgreSQL `S-11` history remains accessible.
+- **And** per-device `notification_deliveries` retries only failed devices using leases + `claim_token`, deactivates & wipes `fcm_token_hash`/`fcm_token_encrypted` **only** on `UNREGISTERED` (never blindly on `INVALID_ARGUMENT`), prevents duplicate foreground/background displays, and sends minimal non-sensitive payload IDs only.
 
-## AC-11: Soft-Delete Notification Cleanup & Account-Switch Isolation (`USR-001`, `NOTIF-002`)
-- **Given** User A deletes their account (`DELETE /api/v1/users/me`) or logs out,
-- **Then** `device_registrations` are explicitly revoked with `fcm_token_encrypted = NULL`, preferences reset to `false`/`false`, `notifications` are purged, `email_outbox.payload_json` is scrubbed, pending deliveries/emails move to `skipped`, in-flight workers re-check `account_status == 'active'`, and Firebase Auth deletion executes **after commit**.
-- **And** if User B attempts to register a token still active under User A, the API returns `409 Conflict` (`DEVICE_TOKEN_CONFLICT`) rather than silently reassigning it.
+## AC-11: Logout, Re-Registration, Key Versioning & Soft-Delete Cleanup (`USR-001`, `NOTIF-002`)
+- **Given** User A logs out (`AUTH-06` with `deviceRegistrationId` or `AUTH-07` `logout-all`) or deletes their account (`DELETE /api/v1/users/me`),
+- **Then** `device_registrations` are explicitly revoked with **both** `fcm_token_hash = NULL` and `fcm_token_encrypted = NULL`, pending deliveries move to `skipped`, and (on delete) preferences reset to `false`/`false`, `notifications` are purged, `email_outbox.payload_json` is scrubbed, in-flight workers re-check `account_status == 'active'`, and Firebase Auth deletion executes **after commit**. (`logout-all` preserves account-level `notification_preferences`.)
+- **And** after legitimate revocation, User B can register the same device token as a brand-new row (no prior delivery history transferred); if User B attempts to register a token still active under User A, the API returns `409 Conflict` (`DEVICE_TOKEN_CONFLICT`).
+- **And** HMAC fingerprint keys (`hmac_key_version`) and AES-256-GCM encryption keys (`encryption_key_version`) rotate independently with zero client exposure.

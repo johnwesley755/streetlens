@@ -1,4 +1,4 @@
-version: 2.1.0
+version: 2.2.0
 engine: Neon PostgreSQL + PostGIS (NEEDS VERIFICATION on target Neon tier)
 srid: 4326
 timestamps: UTC timestamptz
@@ -298,17 +298,20 @@ tables:
       - { name: idx_audit_logs_target, columns: [target_type, target_id], type: btree }
 
   device_registrations:
-    purpose: Multi-device FCM registration tokens protected by keyed HMAC-SHA-256 fingerprint and AES-256-GCM encryption at rest (soft-delete explicitly revokes and clears ciphertext).
+    purpose: Multi-device FCM registration tokens protected by versioned keyed HMAC-SHA-256 fingerprint (unique among ACTIVE rows only; cleared to NULL on revocation so another account can safely register after logout) and versioned AES-256-GCM encryption at rest. Old delivery rows stay scoped to prior revoked device_id and are never transferred.
     primary_key: [id]
+    partial_unique_indexes:
+      - { name: uq_device_reg_active_token_hash, columns: [fcm_token_hash], where: "is_active = true AND fcm_token_hash IS NOT NULL" }
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
       user_id: { type: uuid, nullable: false, fk: user_profiles.id, on_delete: CASCADE }
-      fcm_token_hash: { type: char(64), nullable: false, unique: true, description: "Keyed HMAC-SHA-256 fingerprint (DEVICE_TOKEN_HMAC_KEY) for deterministic lookup/dedup without exposing raw token." }
-      fcm_token_encrypted: { type: text, nullable: true, description: "AES-256-GCM ciphertext (DEVICE_TOKEN_ENCRYPTION_KEY); NULL after revocation or soft-delete." }
-      encryption_key_version: { type: smallint, nullable: false, default: 1, check: "encryption_key_version >= 1" }
+      fcm_token_hash: { type: char(64), nullable: true, description: "Keyed HMAC-SHA-256 fingerprint (DEVICE_TOKEN_HMAC_KEY + hmac_key_version) unique ONLY among active registrations via partial unique index uq_device_reg_active_token_hash; set to NULL on revocation, logout, soft-delete, or UNREGISTERED so re-registration by another account is never permanently blocked." }
+      hmac_key_version: { type: smallint, nullable: false, default: 1, check: "hmac_key_version >= 1", description: "Version of DEVICE_TOKEN_HMAC_KEY used to compute fcm_token_hash; supports controlled dual-read rotation and background re-keying." }
+      fcm_token_encrypted: { type: text, nullable: true, description: "AES-256-GCM ciphertext (DEVICE_TOKEN_ENCRYPTION_KEY + encryption_key_version); NULL after revocation, logout, soft-delete, or UNREGISTERED." }
+      encryption_key_version: { type: smallint, nullable: false, default: 1, check: "encryption_key_version >= 1", description: "Version of DEVICE_TOKEN_ENCRYPTION_KEY used to encrypt fcm_token_encrypted; rotated independently of hmac_key_version." }
       platform: { type: varchar(16), nullable: false, check: "platform IN ('android','ios')" }
       app_version: { type: varchar(32), nullable: true }
-      permission_status: { type: varchar(16), nullable: false, default: "'unknown'", check: "permission_status IN ('granted','denied','unknown')" }
+      permission_status: { type: varchar(16), nullable: false, default: "'unknown'", check: "permission_status IN ('granted','denied','unknown')", description: "OS notification permission state synced by client. Only 'granted' devices are eligible for push fanout and delivery." }
       is_active: { type: boolean, nullable: false, default: true }
       last_seen_at: { type: timestamptz, nullable: false, default: now() }
       revoked_at: { type: timestamptz, nullable: true }
@@ -316,6 +319,7 @@ tables:
       updated_at: { type: timestamptz, nullable: false, default: now() }
     indexes:
       - { name: idx_device_reg_user_active, columns: [user_id, is_active], type: btree }
+      - { name: idx_device_reg_hmac_key_version, columns: [hmac_key_version, is_active], type: btree }
 
   notification_preferences:
     purpose: User-level opt-in notification preferences (both false by default; OTP/security emails are mandatory and unaffected).
@@ -347,7 +351,7 @@ tables:
       - { name: idx_notifications_report_id, columns: [report_id], type: btree }
 
   notification_outbox:
-    purpose: Logical push fanout job created atomically with a notification (expanded into per-device notification_deliveries).
+    purpose: Logical push fanout job created atomically with a notification (pure DB expansion into eligible per-device notification_deliveries using FOR UPDATE SKIP LOCKED; no persistent lease columns needed because zero external HTTP calls run during expansion).
     primary_key: [id]
     columns:
       id: { type: uuid, nullable: false, default: gen_random_uuid(), pk: true }
@@ -399,6 +403,7 @@ tables:
       lease_expires_at: { type: timestamptz, nullable: true }
       claim_token: { type: uuid, nullable: true }
       provider_message_id: { type: varchar(128), nullable: true }
+      quota_reserved_date: { type: date, nullable: true, description: "Quota day (in BREVO_QUOTA_TIMEZONE) already reserved for this logical send so same-day retries do not double-count email_daily_usage." }
       last_error_code: { type: varchar(64), nullable: true }
       sent_at: { type: timestamptz, nullable: true }
       created_at: { type: timestamptz, nullable: false, default: now() }
@@ -407,7 +412,7 @@ tables:
       - { name: idx_email_outbox_user_id, columns: [user_id], type: btree }
 
   email_daily_usage:
-    purpose: Atomic UTC daily quota ledger tracking ALL Brevo transactional sends (OTP + lifecycle) to reserve OTP/security headroom within the 300/day free quota.
+    purpose: Atomic daily quota ledger aligned to BREVO_QUOTA_TIMEZONE (matching Brevo Settings > General; NOT assumed fixed UTC unless configured). Counters represent pessimistic reserved send attempts covering ALL Brevo transactional sends (OTP + lifecycle) to protect OTP/security headroom within the 300/day free quota.
     primary_key: [usage_date]
     columns:
       usage_date: { type: date, nullable: false, pk: true }

@@ -19,8 +19,8 @@
 - `AUTH-03` `POST /api/v1/auth/otp/resend` | Body: `OtpResendRequest` | `202`, `429` (60s cooldown)
 - `AUTH-04` `POST /api/v1/auth/firebase-exchange` | Body: `FirebaseExchangeRequest` | `200` `AuthTokensResponse`, `401`, `409` (`ACCOUNT_EMAIL_CONFLICT` if email belongs to an Email OTP account; no silent linking)
 - `AUTH-05` `POST /api/v1/auth/refresh` | Body: `RefreshTokenRequest` | `200` `AuthTokensResponse`, `401` (reuse revokes family)
-- `AUTH-06` `POST /api/v1/auth/logout` | Auth: JWT | Body: `LogoutRequest` | `204`, `401`, `403`
-- `AUTH-07` `POST /api/v1/auth/logout-all` | Auth: JWT | `204`, `401`, `403`
+- `AUTH-06` `POST /api/v1/auth/logout` | Auth: JWT | Body: `LogoutRequest` (`refreshToken`, optional `deviceRegistrationId`) -> atomically revokes refresh token family and (if provided and owned) revokes device registration (`fcm_token_hash=NULL`, `fcm_token_encrypted=NULL`) + skips pending deliveries | `204`, `401`, `403`
+- `AUTH-07` `POST /api/v1/auth/logout-all` | Auth: JWT -> atomically revokes all refresh token families and all active device registrations (`fcm_token_hash=NULL`, `fcm_token_encrypted=NULL`) + skips all pending deliveries (preserves `notification_preferences`) | `204`, `401`, `403`
 
 ## 3. User Profile (Authenticated: `user`, `moderator`, `admin`)
 - `USR-01` `GET /api/v1/users/me` -> `200` `UserProfileResponse`, `401`, `403`
@@ -73,8 +73,8 @@ Allowed states: `draft`, `pending`, `approved`, `rejected`, `flagged`, `resolved
 ## 7. Notifications, Devices & Preferences (Authenticated; Strictly Owner-Only)
 All endpoints require `Authorization: Bearer <ACCESS_TOKEN>` (RS256, `aud=streetlens-api`), resolve roles from PostgreSQL `user_roles`, enforce `user_id = principal.id` server-side, and never accept a client-supplied `userId`.
 
-- `NTF-01` `POST /api/v1/notifications/devices` | Body: `DeviceRegistrationRequest` (`fcmToken`, `platform`: `android|ios`, optional `appVersion`, `permissionStatus`: `granted|denied|unknown`) -> `200`/`201` `DeviceRegistrationResponse` (never returns raw `fcmToken`), `400`, `401`, `403`, `409` (`DEVICE_TOKEN_CONFLICT` if token is active under another account — prior user must detach on logout)
-- `NTF-02` `DELETE /api/v1/notifications/devices/{id}` -> `204` (`Device unregistered`; revokes registration, clears `fcm_token_encrypted`, cancels pending deliveries), `401`, `403`, `404`
+- `NTF-01` `POST /api/v1/notifications/devices` | Body: `DeviceRegistrationRequest` (`fcmToken`, `platform`: `android|ios`, optional `appVersion`, `permissionStatus`: `granted|denied|unknown`) -> `200`/`201` `DeviceRegistrationResponse` (never returns raw `fcmToken` or fingerprint; partial unique index on active rows only; revocation clears `fcm_token_hash` & `fcm_token_encrypted` so re-registration after logout succeeds as a new row with no transferred history; setting `denied`/`unknown` skips pending deliveries for that device; push requires `permissionStatus=granted`), `400`, `401`, `403`, `409` (`DEVICE_TOKEN_CONFLICT` if token is currently active under another account)
+- `NTF-02` `DELETE /api/v1/notifications/devices/{id}` -> `204` (`Device unregistered`; revokes registration, clears both `fcm_token_hash` and `fcm_token_encrypted`, and skips pending/processing deliveries for that device), `401`, `403`, `404`
 - `NTF-03` `GET /api/v1/notifications` (`?page=0&size=20&unreadOnly=false`; `page>=0`, `size 1..50`) -> `200` `PaginatedNotificationsResponse`, `401`, `403`
 - `NTF-04` `GET /api/v1/notifications/unread-count` -> `200` `UnreadCountResponse`, `401`, `403`
 - `NTF-05` `PATCH /api/v1/notifications/{id}/read` -> `200` `NotificationResponse` (idempotent), `401`, `403`, `404`

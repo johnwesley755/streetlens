@@ -64,6 +64,7 @@ components:
       required: [refreshToken]
       properties:
         refreshToken: { type: string, minLength: 16 }
+        deviceRegistrationId: { type: string, format: uuid, nullable: true, description: 'Optional owned device registration ID to detach atomically in the same transaction as refresh-token family revocation.' }
     UserProfileResponse:
       type: object
       required: [id, email, displayName, accountStatus, roles]
@@ -357,6 +358,7 @@ components:
     DeviceRegistrationRequest:
       type: object
       required: [fcmToken, platform]
+      description: 'Registers/refreshes token under authenticated caller. Syncs OS permissionStatus (only granted devices receive pushes). Active token uniqueness uses partial unique index on active rows; revoked tokens clear fcm_token_hash and fcm_token_encrypted so legitimate re-registration after logout succeeds.'
       properties:
         fcmToken: { type: string, minLength: 16, maxLength: 4096 }
         platform: { type: string, enum: [android, ios] }
@@ -542,7 +544,7 @@ paths:
       operationId: authLogout
       tags: [Auth]
       summary: Single-device logout
-      description: Revokes current refresh token family.
+      description: Atomically revokes the submitted refresh token family and, when deviceRegistrationId is provided, verifies ownership and revokes that device registration (clearing fcm_token_hash and fcm_token_encrypted) and skips its pending notification deliveries.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LogoutRequest' } } } }
@@ -555,7 +557,7 @@ paths:
       operationId: authLogoutAll
       tags: [Auth]
       summary: Logout all sessions
-      description: Revokes all refresh tokens for the authenticated user.
+      description: Atomically revokes all refresh token families and all active device registrations for the authenticated user (clearing fcm_token_hash and fcm_token_encrypted) and cancels all pending notification deliveries, while preserving account-level notification_preferences.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       responses:
@@ -987,7 +989,7 @@ paths:
       operationId: notifRegisterDevice
       tags: [Notifications]
       summary: Register or refresh own FCM device registration
-      description: Registers an FCM token for the authenticated caller using a keyed HMAC-SHA-256 fingerprint and AES-256-GCM encryption at rest. Does not silently reassign a token bound to another active account (returns 409 DEVICE_TOKEN_CONFLICT; prior account must detach on logout). Never accepts client userId.
+      description: Registers an FCM token for the authenticated caller using versioned keyed HMAC-SHA-256 fingerprint (partial unique index on active rows only) and versioned AES-256-GCM encryption at rest. Syncs permissionStatus (setting denied/unknown cancels pending deliveries for this device). Allows re-registration after legitimate logout/revocation (creates a new row; prior delivery history is never transferred). Returns 409 DEVICE_TOKEN_CONFLICT if the token is currently active under another account. Transactionally safe under concurrent requests; never accepts client userId.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       x-owner-only: true
@@ -1004,7 +1006,7 @@ paths:
       operationId: notifDeleteDevice
       tags: [Notifications]
       summary: Unregister own device
-      description: Revokes an owned device registration, clears encrypted FCM token ciphertext, and cancels pending deliveries for that device.
+      description: Revokes an owned device registration, clears both fcm_token_hash and fcm_token_encrypted (freeing the token for legitimate future registration by another account), and transitions pending/processing deliveries for that device to skipped.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       x-owner-only: true

@@ -24,7 +24,7 @@ Handle external Google identity verification via Firebase Authentication **only*
 - **Option B (Mandatory):** Firebase ID token is sent **once** to `POST /api/v1/auth/firebase-exchange`; never use it as the normal API bearer token.
 - Reuse the **same Firebase project** and `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` for **FCM HTTP v1** push delivery via `FirebaseMessaging` (no second Firebase project, no deprecated legacy server keys/endpoints).
 - Never use Firebase Firestore/Realtime Database as the application or notification-history database (PostgreSQL is the sole source of truth).
-- Classify FCM errors properly: deactivate tokens **only** on `UNREGISTERED`; inspect `INVALID_ARGUMENT` payload errors before touching device rows; retry `429`/transient `5xx` with jittered backoff.
+- Classify FCM errors properly: deactivate tokens and clear both `fcm_token_hash` and `fcm_token_encrypted` **only** on `UNREGISTERED`; inspect `INVALID_ARGUMENT` payload errors before touching device rows; retry `429`/transient `5xx` with jittered backoff.
 - Never confuse Firebase identity/custom claims with StreetLens RBAC (`user_roles` in PostgreSQL).
 - Never auto-link a Firebase Google account to an existing Email OTP account solely because emails match.
 

@@ -31,9 +31,9 @@ Maintain the canonical 26-table relational + PostGIS schema with strict integrit
 1. Verify table/column/FK changes in `database-schema-reference.yaml` first.
 2. Mirror exact changes in `DATABASE_DESIGN.md` and Mermaid ER diagram.
 3. Follow proposed Flyway order (`V1__enable_postgis_and_identity.sql` .. `V6__notifications_and_devices.sql`) once Phase 3 is approved.
-4. Keep notification tables (`device_registrations`, `notification_preferences`, `notifications`, `notification_outbox`, `notification_deliveries`, `email_outbox`, `email_daily_usage`) aligned with `FOR UPDATE SKIP LOCKED` + lease/fencing `claim_token`, per-device retries, and explicit soft-delete cleanup (never rely on `ON DELETE CASCADE` for soft-deleted `user_profiles`).
-4. Add `GIST` indexes for spatial columns and B-tree/composite indexes for foreign keys and filters.
-5. Verify queries with `ST_IsValid`, `ST_DWithin(...::geography, ...)`, and `ST_Intersects(geometry, ST_MakeEnvelope(...))`.
+4. Keep notification tables (`device_registrations`, `notification_preferences`, `notifications`, `notification_outbox`, `notification_deliveries`, `email_outbox`, `email_daily_usage`) aligned with nullable `fcm_token_hash` + partial unique index (`WHERE is_active = true AND fcm_token_hash IS NOT NULL`), independent `hmac_key_version` & `encryption_key_version`, pure-DB `notification_outbox` expansion (`FOR UPDATE SKIP LOCKED`, no lease columns), leased/fenced `notification_deliveries` & `email_outbox` (`claim_token`, `quota_reserved_date`), pessimistic `email_daily_usage` aligned to `BREVO_QUOTA_TIMEZONE`, and explicit soft-delete/logout cleanup clearing both `fcm_token_hash` and `fcm_token_encrypted` (never rely on `ON DELETE CASCADE` for soft-deleted `user_profiles`).
+5. Add `GIST` indexes for spatial columns and B-tree/composite indexes for foreign keys and filters.
+6. Verify queries with `ST_IsValid`, `ST_DWithin(...::geography, ...)`, and `ST_Intersects(geometry, ST_MakeEnvelope(...))`.
 
 ## Security & Privacy Constraints
 - Load `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` strictly from environment variables.

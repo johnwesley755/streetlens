@@ -293,18 +293,36 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("notification_preferences defaults push_enabled and email_reports_enabled to false",
           np_cols.get("push_enabled", {}).get("default") is False and np_cols.get("email_reports_enabled", {}).get("default") is False,
           str(np_cols))
-    dr_cols = db_tables.get("device_registrations", {}).get("columns", {})
-    check("device_registrations has unique fcm_token_hash and nullable fcm_token_encrypted",
-          dr_cols.get("fcm_token_hash", {}).get("unique") is True and dr_cols.get("fcm_token_encrypted", {}).get("nullable") is True)
+    dr_table = db_tables.get("device_registrations", {})
+    dr_cols = dr_table.get("columns", {})
+    dr_puis = dr_table.get("partial_unique_indexes", [])
+    check("device_registrations has nullable fcm_token_hash with active-only partial unique index and nullable fcm_token_encrypted",
+          dr_cols.get("fcm_token_hash", {}).get("nullable") is True
+          and dr_cols.get("fcm_token_hash", {}).get("unique") is not True
+          and any("is_active = true AND fcm_token_hash IS NOT NULL" in str(idx.get("where", "")) and "fcm_token_hash" in idx.get("columns", []) for idx in dr_puis)
+          and dr_cols.get("fcm_token_encrypted", {}).get("nullable") is True,
+          f"hash={dr_cols.get('fcm_token_hash')} puis={dr_puis}")
+    check("device_registrations defines independent hmac_key_version and encryption_key_version",
+          "hmac_key_version" in dr_cols and "encryption_key_version" in dr_cols
+          and dr_cols.get("hmac_key_version", {}).get("nullable") is False
+          and dr_cols.get("encryption_key_version", {}).get("nullable") is False)
     nd_cols = db_tables.get("notification_deliveries", {}).get("columns", {})
     check("notification_deliveries has claim_token, lease_expires_at, and unique dedup_key",
           "claim_token" in nd_cols and "lease_expires_at" in nd_cols and nd_cols.get("dedup_key", {}).get("unique") is True)
+    no_cols = db_tables.get("notification_outbox", {}).get("columns", {})
+    check("notification_outbox pure-DB expansion omits unnecessary lease columns",
+          "claim_token" not in no_cols and "lease_expires_at" not in no_cols)
     eo_cols = db_tables.get("email_outbox", {}).get("columns", {})
-    check("email_outbox has unique idempotency_key and nullable payload_json",
-          eo_cols.get("idempotency_key", {}).get("unique") is True and eo_cols.get("payload_json", {}).get("nullable") is True)
-    edu_cols = db_tables.get("email_daily_usage", {}).get("columns", {})
-    check("email_daily_usage tracks otp_count and lifecycle_count",
-          "otp_count" in edu_cols and "lifecycle_count" in edu_cols)
+    check("email_outbox has unique idempotency_key, quota_reserved_date, and nullable payload_json",
+          eo_cols.get("idempotency_key", {}).get("unique") is True
+          and "quota_reserved_date" in eo_cols
+          and eo_cols.get("payload_json", {}).get("nullable") is True)
+    edu_table = db_tables.get("email_daily_usage", {})
+    edu_cols = edu_table.get("columns", {})
+    check("email_daily_usage tracks otp_count and lifecycle_count using BREVO_QUOTA_TIMEZONE pessimistic reservations",
+          "otp_count" in edu_cols and "lifecycle_count" in edu_cols
+          and "BREVO_QUOTA_TIMEZONE" in str(edu_table.get("purpose", ""))
+          and "pessimistic" in str(edu_table.get("purpose", "")).lower())
 
     malformed_cols = []
     bad_pks = []
@@ -420,7 +438,11 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
         stale_smtp = [k for k in ["SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD"] if k in active_env_lines]
         check(".env.example uses Brevo/FCM/Outbox placeholders with no generic SMTP_* keys",
               len(stale_smtp) == 0
-              and all(k in active_env_lines for k in ["BREVO_API_KEY=", "OUTBOX_ENABLED=", "DEVICE_TOKEN_HMAC_KEY=", "DEVICE_TOKEN_ENCRYPTION_KEY="]),
+              and all(k in active_env_lines for k in [
+                  "BREVO_API_KEY=", "BREVO_QUOTA_TIMEZONE=", "OUTBOX_ENABLED=",
+                  "DEVICE_TOKEN_HMAC_KEY=", "DEVICE_TOKEN_HMAC_KEY_VERSION=",
+                  "DEVICE_TOKEN_ENCRYPTION_KEY=", "DEVICE_TOKEN_ENCRYPTION_KEY_VERSION=",
+              ]),
               str(stale_smtp))
 
     # --- Product, API Parity, Journeys & Traceability ---
@@ -538,11 +560,43 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           bool(crossing_metric_line) and "is_active = true" in crossing_metric_line and "pilot_area_id" in crossing_metric_line and "road_segment_id IS NULL" in crossing_metric_line and "associated with roads" not in crossing_metric_line.lower(),
           crossing_metric_line)
     roadmap_txt = (root / "docs" / "implementation" / "IMPLEMENTATION_ROADMAP.md").read_text(encoding="utf-8")
-    check("IMPLEMENTATION_ROADMAP references SEC-01..SEC-18 and keeps Phase 3 blocked",
-          "SEC-01" in roadmap_txt and "SEC-18" in roadmap_txt and "SEC-08" not in roadmap_txt and "SEC-13" not in roadmap_txt and "Phase 3" in roadmap_txt and "BLOCKED" in roadmap_txt)
+    check("IMPLEMENTATION_ROADMAP references SEC-01..SEC-20 and keeps Phase 3 blocked",
+          "SEC-01" in roadmap_txt and "SEC-20" in roadmap_txt and "SEC-08" not in roadmap_txt and "SEC-13" not in roadmap_txt and "Phase 3" in roadmap_txt and "BLOCKED" in roadmap_txt)
     dep_txt = (root / "docs" / "architecture" / "DEPLOYMENT_AND_OPERATIONS.md").read_text(encoding="utf-8")
     check("DEPLOYMENT_AND_OPERATIONS selects OCI Always Free A1 candidate and rejects Render",
           "OCI" in dep_txt and "ap-hyderabad-1" in dep_txt and "Render is rejected" in dep_txt)
+    required_official_urls = [
+        "https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm",
+        "https://developers.brevo.com/reference/send-transac-email",
+        "https://developers.brevo.com/docs/api-limits",
+        "https://developers.brevo.com/docs/how-it-works",
+        "https://firebase.google.com/docs/cloud-messaging/send-message",
+        "https://firebase.google.com/docs/cloud-messaging/flutter/receive",
+        "https://www.meity.gov.in/data-protection/dpdp-rules-2025",
+        "https://www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf",
+    ]
+    missing_urls = [u for u in required_official_urls if u not in dep_txt]
+    check("DEPLOYMENT_AND_OPERATIONS includes direct official provider and regulatory source URLs",
+          "Official Provider & Regulatory Source References" in dep_txt and len(missing_urls) == 0,
+          str(missing_urls))
+    logout_req_props = schemas.get("LogoutRequest", {}).get("properties", {})
+    logout_desc = paths.get("/auth/logout", {}).get("post", {}).get("description", "")
+    logout_all_desc = paths.get("/auth/logout-all", {}).get("post", {}).get("description", "")
+    check("OpenAPI LogoutRequest and logout/logout-all enforce atomic device revocation",
+          "deviceRegistrationId" in logout_req_props
+          and "fcm_token_hash" in logout_desc and "fcm_token_encrypted" in logout_desc
+          and "fcm_token_hash" in logout_all_desc and "notification_preferences" in logout_all_desc)
+    check("DATA_FLOW_AND_INTEGRATION enforces permission_status=='granted' and 3-stage worker semantics",
+          "device_registrations.permission_status == 'granted'" in df_txt
+          and "NO lease columns" in df_txt
+          and "quota_reserved_date" in df_txt
+          and "ambiguous timeouts" in df_txt.lower()
+          and "do **not** claim exactly-once" in df_txt.lower())
+    check("SECURITY_ARCHITECTURE documents independent HMAC/encryption key rotation and Brevo ambiguous-timeout retention",
+          "hmac_key_version" in sec_md and "encryption_key_version" in sec_md
+          and "ambiguous timeouts" in sec_md.lower()
+          and "BREVO_QUOTA_TIMEZONE" in sec_md
+          and "permission_status == 'granted'" in sec_md)
     fb_skill_txt = (root / ".agent" / "skills" / "streetlens-firebase-auth" / "SKILL.md").read_text(encoding="utf-8")
     check("SECURITY_ARCHITECTURE and firebase-auth skill preserve UNREGISTERED vs INVALID_ARGUMENT rule",
           all("UNREGISTERED" in t and "INVALID_ARGUMENT" in t for t in [sec_md, fb_skill_txt]))

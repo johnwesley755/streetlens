@@ -10,7 +10,7 @@
   - **Tenancy-wide Always Free pool (`docs.oracle.com`, `2027-01-02`):** `1,500 OCPU-hours` + `9,000 GB-hours`/mo (`2 OCPUs / 12 GB RAM` continuous total), `200 GB` combined boot/block storage, `10 TB/mo` outbound bandwidth.
   - **Honest limitations:** Requires payment-card verification (`$1` signup authorization hold; separate `$100` hold on optional PAYG upgrade). No Always Free SLA or guaranteed A1 capacity (*"Out of host capacity"* is common in India; upgrading to PAYG accesses broader pools while keeping Always Free resources at `$0` if strictly capped, but **does not guarantee capacity**). **7-day idle reclamation** applies when P95 CPU `< 20%` AND network `< 20%` AND memory `< 20%` (A1) — **never run artificial traffic, CPU burners, or memory bloat to evade reclamation.**
   - **Paid alternative (only if OCI is unavailable):** Fly.io (`sin`, `shared-cpu-1x` + `1 GB RAM` = `$8.50/mo` list at `1.269×` × `$6.70` US East, pre-GST/egress; card required; verify pricing before selecting). **Render is rejected** (inactivity sleep) and is not recommended.
-- **Transactional Email:** **Brevo Transactional REST API** (`POST https://api.brevo.com/v3/smtp/email`; Free: `300 emails/day`, overflow retry queue up to `1,000` for `72h`, API throughput `1,000 RPS / 3.6M RPH`, no card). Requires an **owned, authenticated sending domain** (account-generated Brevo TXT, DKIM, DMARC) before production email launch; registrar pricing/renewal must be checked before purchase. A free dynamic API subdomain is **not** suitable for Brevo domain authentication.
+- **Transactional Email:** **Brevo Transactional REST API** (`POST https://api.brevo.com/v3/smtp/email`; Free: `300 emails/day`, resets daily in the **account's configured `Settings > General` timezone** — match `BREVO_QUOTA_TIMEZONE` to the Brevo dashboard; overflow retry queue up to `1,000` for `72h`, API throughput `1,000 RPS / 3.6M RPH`, no card). Requires an **owned, authenticated sending domain** (account-generated Brevo TXT, DKIM, DMARC) before production email launch; registrar pricing/renewal must be checked before purchase. A free dynamic API subdomain is **not** suitable for Brevo domain authentication.
 - **Auth & Push:** Existing **Firebase project** (Google Sign-In `50k MAU/mo` free on standard Auth + **FCM HTTP v1** `$0`, default `600,000 msg/min` project quota, `240/min` & `5,000/hr` per Android device).
 - **Media Storage:** **Cloudinary** (Free: `25 credits/mo`, `10 MB` max image, `500` Admin API req/hr; note Plus jump `$89–$99/mo` once > 25 credits).
 - **Web Admin (`apps/admin`):** **Cloudflare Pages Free** (unlimited static bandwidth, `500 builds/mo`, `100` custom domains/project, HTTPS). Avoid Vercel Hobby for commercial use.
@@ -26,3 +26,22 @@
 - Flyway migrations (`V1`..`V6`) are the single source of truth; `spring.jpa.hibernate.ddl-auto=validate`.
 - Supplement Neon Free's 6-hour restore window with scheduled encrypted `pg_dump` backups; quarterly restoration test.
 - **Legal Release Gate (`NEEDS QUALIFIED LEGAL REVIEW`):** Review DPDP Act 2023 & DPDP Rules 2025 (`G.S.R. 846(E)`, core Rules 6/7/8 effective `13 May 2027`), CERT-In `20(3)/2022` (180-day ICT logs in Indian jurisdiction — note **an `ap-hyderabad-1` VM alone does not make Neon SG, Brevo EU, or Firebase global compliant**), Brevo EU data-processing/retention config (`1–12 months` vs indefinite default), and privacy notices before production launch.
+
+## 4. Official Provider & Regulatory Source References (Checked `2027-01-02`)
+| Area | Topic | Official Source URL | Status / Note |
+|---|---|---|---|
+| **Oracle OCI** | Always Free A1 allowances (`1,500` OCPU-hr, `9,000` GB-hr, idle reclamation) | https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm | Verified `2027-01-02` |
+| **Oracle OCI** | Billing, budgets, signup/PAYG verification holds | https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/billingoverview.htm | `$1` signup / `$100` PAYG hold amounts also `UNVERIFIED` on live checkout until signup |
+| **Oracle OCI** | Home-region lock & A1 host capacity | https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm | Actual Chennai RTT `UNVERIFIED` until provisioned |
+| **Brevo** | `POST /v3/smtp/email` send endpoint | https://developers.brevo.com/reference/send-transac-email | Verified `2027-01-02` |
+| **Brevo** | API rate limits (`1,000 RPS / 3.6M RPH`, `429`) | https://developers.brevo.com/docs/api-limits | Verified `2027-01-02` |
+| **Brevo** | API concepts, `api-key` header & `headers.idempotencyKey` (30-min TTL) | https://developers.brevo.com/docs/how-it-works | Verified `2027-01-02` |
+| **Brevo** | API key management, Free 300/day quota, DKIM/DMARC & log retention | https://help.brevo.com/hc/en-us/articles/209467485 | Account quota resets in dashboard `Settings > General` timezone |
+| **Firebase FCM** | HTTP v1 message concepts & options | https://firebase.google.com/docs/cloud-messaging/concept-options | Verified `2027-01-02` |
+| **Firebase FCM** | Sending via Admin SDK / HTTP v1 & error codes (`UNREGISTERED`, `INVALID_ARGUMENT`) | https://firebase.google.com/docs/cloud-messaging/send-message | Verified `2027-01-02` |
+| **Firebase FCM** | REST v1 `projects.messages.send` reference | https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages/send | Verified `2027-01-02` |
+| **Firebase FCM** | Flutter foreground/background/terminated handling, Android 13+ & iOS APNs | https://firebase.google.com/docs/cloud-messaging/flutter/receive | Verified `2027-01-02` |
+| **Legal (India)** | DPDP Rules 2025 (`G.S.R. 846(E)`) & commencement schedule | https://www.meity.gov.in/data-protection/dpdp-rules-2025 | `NEEDS QUALIFIED LEGAL REVIEW` |
+| **Legal (India)** | MeitY Acts & Policies / DPDP Act 2023 | https://www.meity.gov.in/content/acts-and-policies | `NEEDS QUALIFIED LEGAL REVIEW` |
+| **Legal (India)** | Gazette of India (e-Gazette) notifications | https://egazette.gov.in/ | `NEEDS QUALIFIED LEGAL REVIEW` |
+| **Legal (India)** | CERT-In Directions `20(3)/2022` (`28 Apr 2022`) | https://www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf | `NEEDS QUALIFIED LEGAL REVIEW` |

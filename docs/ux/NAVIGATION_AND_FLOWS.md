@@ -31,4 +31,6 @@ flowchart TD
 - `401 Unauthorized` triggers single-flight `POST /api/v1/auth/refresh` in Dio `AuthInterceptor`.
 - If refresh fails, tokens and local notification caches are cleared from storage and user is redirected to `/auth/login` with a "Session expired" snackbar.
 - Notification bell on `/explore` and `/reports` is hidden for Guests (no forced login or notification permission).
+- On app resume (`AppLifecycleState.resumed`) and `onTokenRefresh`, authenticated sessions sync OS notification permission (`granted | denied | unknown`) via `POST /api/v1/notifications/devices` (`NTF-01`); only `granted` devices receive pushes.
+- Single-device logout passes `deviceRegistrationId` to `POST /api/v1/auth/logout` for atomic cleanup (clearing local storage/cache/Firebase even if offline); `logout-all` revokes all sessions and active devices while keeping `notification_preferences`.
 - Tapping a push notification (`getInitialMessage()` / `onMessageOpenedApp`) routes to `/reports/:id` only after verifying an active session (otherwise redirects to `/auth/login?redirect=/reports/:id`).

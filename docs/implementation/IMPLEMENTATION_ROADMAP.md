@@ -14,7 +14,7 @@
 5. **M15–M19:** Explore/search/map/street detail, draft-first reporting + Cloudinary signed uploads, `RPT-08`/`RPT-09`, profile & soft-delete cleanup.
 6. **M20:** React + Vite + TypeScript Web Admin (`apps/admin` on Cloudflare Pages), moderation & admin operations.
 7. **M21:** Offline handling & caching.
-8. **M22:** Security testing (`SEC-01`..`SEC-18`).
+8. **M22:** Security testing (`SEC-01`..`SEC-20`).
 9. **M23:** Notification API & PostgreSQL transactional outboxes (`NTF-01`..`NTF-08`, `email_outbox`, `notification_outbox`, `notification_deliveries`, `SKIP LOCKED` + lease/fencing).
 10. **M24:** FCM HTTP v1 delivery (`UNREGISTERED` cleanup, encrypted tokens, minimal payloads).
 11. **M25:** Flutter `firebase_messaging`, `S-11`/`S-12` notification centre/settings UX, deep links, logout/account-switch cleanup.

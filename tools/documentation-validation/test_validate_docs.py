@@ -406,7 +406,7 @@ class TestDocumentationValidator(unittest.TestCase):
     def test_detects_stale_sec08_in_implementation_roadmap(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = self._copy_repo(tmp)
-            self._mutate(r, "docs/implementation/IMPLEMENTATION_ROADMAP.md", "`SEC-01`..`SEC-18`", "`SEC-01`..`SEC-08`")
+            self._mutate(r, "docs/implementation/IMPLEMENTATION_ROADMAP.md", "`SEC-01`..`SEC-20`", "`SEC-01`..`SEC-08`")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("IMPLEMENTATION_ROADMAP" in f for f in failures))
 
@@ -578,6 +578,69 @@ class TestDocumentationValidator(unittest.TestCase):
             (r / "V6__notifications_and_devices.sql").write_text("-- forbidden", encoding="utf-8")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("SQL migration" in f for f in failures))
+
+    def test_detects_blocking_global_unique_fcm_token_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "fcm_token_hash: { type: char(64), nullable: true,",
+                         "fcm_token_hash: { type: char(64), nullable: false, unique: true,")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("partial unique index" in f for f in failures))
+
+    def test_detects_missing_hmac_key_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "hmac_key_version: { type: smallint,",
+                         "removed_hmac_ver: { type: smallint,")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("hmac_key_version" in f for f in failures))
+
+    def test_detects_missing_permission_granted_fanout_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/DATA_FLOW_AND_INTEGRATION.md",
+                         "device_registrations.permission_status == 'granted'",
+                         "device_registrations.is_active == true")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("permission_status=='granted'" in f for f in failures))
+
+    def test_detects_missing_logout_device_registration_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml",
+                         "deviceRegistrationId: { type: string, format: uuid, nullable: true,",
+                         "removedField: { type: string, format: uuid, nullable: true,")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("LogoutRequest" in f for f in failures))
+
+    def test_detects_missing_quota_reserved_date_in_email_outbox(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/database-schema-reference.yaml",
+                         "quota_reserved_date: { type: date,",
+                         "removed_date: { type: date,")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("quota_reserved_date" in f for f in failures))
+
+    def test_detects_missing_official_brevo_source_url(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/DEPLOYMENT_AND_OPERATIONS.md",
+                         "https://developers.brevo.com/docs/api-limits",
+                         "https://example.com/removed")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("official provider" in f.lower() for f in failures))
+
+    def test_detects_missing_hmac_key_version_in_env_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, ".env.example",
+                         "DEVICE_TOKEN_HMAC_KEY_VERSION=1",
+                         "# removed")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("SMTP_*" in f for f in failures))
 
 if __name__ == "__main__":
     unittest.main()
