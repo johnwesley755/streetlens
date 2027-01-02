@@ -615,14 +615,54 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           and "BREVO_QUOTA_TIMEZONE" in sec_md
           and "fail-fast startup validation" in sec_md.lower()
           and "permission_status == 'granted'" in sec_md)
+    sec_matrix_txt = (root / "docs" / "testing" / "SECURITY_TEST_MATRIX.md").read_text(encoding="utf-8")
+    e2e_txt = (root / "docs" / "testing" / "END_TO_END_SCENARIOS.md").read_text(encoding="utf-8")
     check("Offline logout recovery workflow uses pending_device_cleanup and deleteToken() without falsely claiming remote revocation",
           "pending_device_cleanup" in auth_md
           and "FirebaseMessaging.instance.deleteToken()" in auth_md
           and "pending_device_cleanup" in ux_txt
           and "deleteToken()" in ux_txt
           and "never claim remote revocation" in ux_txt.lower()
-          and "SEC-21" in (root / "docs" / "testing" / "SECURITY_TEST_MATRIX.md").read_text(encoding="utf-8")
-          and "SEC-22" in (root / "docs" / "testing" / "SECURITY_TEST_MATRIX.md").read_text(encoding="utf-8"))
+          and "SEC-21" in sec_matrix_txt
+          and "SEC-22" in sec_matrix_txt)
+
+    # Logout delivery-race semantics: reject absolute zero-push claims & FCM recall claims; require 5 states
+    logout_race_docs = [
+        ("SECURITY_ARCHITECTURE.md", sec_md),
+        ("AUTHENTICATION_AND_AUTHORIZATION.md", auth_md),
+        ("SECURITY_TEST_MATRIX.md", sec_matrix_txt),
+        ("END_TO_END_SCENARIOS.md", e2e_txt),
+        ("MOBILE_SCREEN_SPECIFICATIONS.md", ux_txt),
+        ("API_SPECIFICATION.md", api_md),
+    ]
+    abs_zero_hits = [
+        name for name, txt in logout_race_docs
+        if re.search(r"guarantees?\s+zero\s+old-account\s+pushes|zero\s+old-account\s+pushes\s+arrive|zero\s+pushes\s+after\s+logout", txt, re.I)
+    ]
+    recall_claim_hits = [
+        name for name, txt in logout_race_docs
+        if re.search(r"accepted\s+(?:fcm\s+)?messages?\s+can\s+be\s+recalled|recall(?:ing)?\s+(?:already[- ])?accepted\s+fcm", txt, re.I)
+    ]
+    check("No absolute zero-push guarantee or FCM-accepted recall claims after logout",
+          len(abs_zero_hits) == 0 and len(recall_claim_hits) == 0,
+          f"abs_zero={abs_zero_hits} recall={recall_claim_hits}")
+
+    required_race_states = [
+        "Pending delivery",
+        "Claimed but not yet sent",
+        "already in flight",
+        "already accepted by FCM",
+        "Future delivery attempts",
+    ]
+    missing_race_states = [s for s in required_race_states if s.lower() not in sec_md.lower()]
+    check("SECURITY_ARCHITECTURE defines all 5 logout delivery-race states and DB/HTTP boundary",
+          len(missing_race_states) == 0
+          and "cannot** atomically revoke a device and cancel an external http request" in sec_md.lower()
+          and "cannot be recalled" in sec_md.lower()
+          and "already-in-flight" in sec_matrix_txt.lower()
+          and "already accepted by fcm" in sec_matrix_txt.lower()
+          and "claimed but not yet sent" in sec_matrix_txt.lower(),
+          str(missing_race_states))
     fb_skill_txt = (root / ".agent" / "skills" / "streetlens-firebase-auth" / "SKILL.md").read_text(encoding="utf-8")
     check("SECURITY_ARCHITECTURE and firebase-auth skill preserve UNREGISTERED vs INVALID_ARGUMENT rule",
           all("UNREGISTERED" in t and "INVALID_ARGUMENT" in t for t in [sec_md, fb_skill_txt]))

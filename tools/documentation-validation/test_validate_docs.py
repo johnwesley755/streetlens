@@ -705,5 +705,41 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("accurate direct official" in f for f in failures))
 
+    def test_detects_absolute_zero_push_guarantee_after_logout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/testing/SECURITY_TEST_MATRIX.md",
+                         "Already-in-flight external FCM requests and messages already accepted by FCM are explicitly excluded from an absolute zero-delivery claim",
+                         "Confirmed logout guarantees zero old-account pushes afterward")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("absolute zero-push guarantee" in f for f in failures))
+
+    def test_detects_claim_that_accepted_fcm_messages_can_be_recalled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/SECURITY_ARCHITECTURE.md",
+                         "Cannot be recalled by StreetLens",
+                         "Accepted FCM messages can be recalled by StreetLens")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("FCM-accepted recall" in f for f in failures))
+
+    def test_detects_missing_logout_delivery_race_state_distinction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/SECURITY_ARCHITECTURE.md",
+                         "**Claimed but not yet sent:**",
+                         "**Removed state:**")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("5 logout delivery-race states" in f for f in failures))
+
+    def test_detects_missing_logout_delivery_race_in_sec_matrix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/testing/SECURITY_TEST_MATRIX.md",
+                         "**claimed but not yet sent**",
+                         "**generic worker**")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("5 logout delivery-race states" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()

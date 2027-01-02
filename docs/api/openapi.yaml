@@ -544,7 +544,7 @@ paths:
       operationId: authLogout
       tags: [Auth]
       summary: Single-device logout
-      description: Atomically revokes the submitted refresh token family and, when deviceRegistrationId is provided, verifies ownership and revokes that device registration (clearing fcm_token_hash and fcm_token_encrypted) and skips its pending notification deliveries. Client calls FirebaseMessaging.instance.deleteToken() after 204 confirmation (or records non-secret pending_device_cleanup marker if offline; never claims remote revocation without 204).
+      description: Atomically revokes the submitted refresh token family and, when deviceRegistrationId is provided, verifies ownership and revokes that device registration (clearing fcm_token_hash and fcm_token_encrypted) and skips its pending notification deliveries. Client calls FirebaseMessaging.instance.deleteToken() after 204 confirmation (or records non-secret pending_device_cleanup marker if offline; never claims remote revocation without 204). No absolute zero-push guarantee is claimed because already-in-flight external FCM requests may complete and already-accepted FCM messages cannot be recalled; future delivery attempts must never intentionally start using the revoked registration.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LogoutRequest' } } } }

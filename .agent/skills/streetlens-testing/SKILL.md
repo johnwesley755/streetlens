@@ -41,7 +41,7 @@ Prevent regressions and unverified "trust me" claims by enforcing real automated
 4. Fix any failures before claiming completion.
 
 ## Security & Privacy Constraints
-- Security regression tests must explicitly cover `SEC-01`..`SEC-22` (RS256-only, BOLA/IDOR `403`, OTP brute-force, refresh reuse, Cloudinary spoofed `publicId`, pending edit `409`, notification/device BOLA, `DEVICE_TOKEN_CONFLICT`, FCM `UNREGISTERED` vs `INVALID_ARGUMENT`, Brevo key/OTP redaction, pessimistic quota reservation, soft-delete/logout cancellation, partial-unique re-registration, permission-granted fanout, concurrent HMAC rotation lock, offline logout `pending_device_cleanup` recovery).
+- Security regression tests must explicitly cover `SEC-01`..`SEC-22` (RS256-only, BOLA/IDOR `403`, OTP brute-force, refresh reuse, Cloudinary spoofed `publicId`, pending edit `409`, notification/device BOLA, `DEVICE_TOKEN_CONFLICT`, FCM `UNREGISTERED` vs `INVALID_ARGUMENT`, Brevo key/OTP redaction, pessimistic quota reservation, soft-delete/logout cancellation, partial-unique re-registration, permission-granted fanout, concurrent HMAC rotation lock, offline logout `pending_device_cleanup` recovery, and logout delivery-race states without claiming zero in-flight/FCM-accepted pushes).
 - Never use real user credentials or production tokens in test fixtures.
 
 ## Failure & Edge Cases
