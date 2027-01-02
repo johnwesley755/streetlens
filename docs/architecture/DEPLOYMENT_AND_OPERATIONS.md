@@ -25,7 +25,7 @@
 ## 3. Backups, Migrations & Legal Release Gate
 - Flyway migrations (`V1`..`V6`) are the single source of truth; `spring.jpa.hibernate.ddl-auto=validate`.
 - Supplement Neon Free's 6-hour restore window with scheduled encrypted `pg_dump` backups; quarterly restoration test.
-- **Legal Release Gate (`NEEDS QUALIFIED LEGAL REVIEW`):** Review DPDP Act 2023 & DPDP Rules 2025 (`G.S.R. 846(E)`, core Rules 6/7/8 effective `13 May 2027`), CERT-In `20(3)/2022` (180-day ICT logs in Indian jurisdiction — note **an `ap-hyderabad-1` VM alone does not make Neon SG, Brevo EU, or Firebase global compliant**), Brevo EU data-processing/retention config (`1–12 months` vs indefinite default), and privacy notices before production launch.
+- **Legal Release Gate (`NEEDS QUALIFIED LEGAL REVIEW`):** Review DPDP Act 2023 & DPDP Rules 2025 (`G.S.R. 846(E)`, core Rules 6/7/8 effective `13 May 2027`), CERT-In `20(3)/2022` (180-day ICT logs in Indian jurisdiction — note **an `ap-hyderabad-1` VM alone does not make Neon SG, Brevo EU, or Firebase global compliant**), Brevo EU data-processing/retention config (**default is indefinite**; configurable `1–24 months` — note **setting a retention period does not by itself establish GDPR or DPDP compliance**; counsel must confirm the lawful period and cross-border disclosures), and privacy notices before production launch.
 
 ## 4. Official Provider & Regulatory Source References (Checked `2027-01-02`)
 | Area | Topic | Official Source URL | Status / Note |

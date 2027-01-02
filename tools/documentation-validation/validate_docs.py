@@ -595,6 +595,16 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           and len(missing_urls) == 0
           and not wrong_brevo_api_key_line,
           f"missing={missing_urls} wrong_209467485={wrong_brevo_api_key_line}")
+    stale_ret_docs = [
+        name for name, txt in [("DEPLOYMENT_AND_OPERATIONS.md", dep_txt), ("SECURITY_ARCHITECTURE.md", sec_md)]
+        if re.search(r"1[–-]12\s*months", txt, re.I)
+    ]
+    check("Brevo transactional log retention consistently states 1-24 months, default indefinite, and non-automatic legal compliance",
+          len(stale_ret_docs) == 0
+          and "1–24 months" in dep_txt and "1–24 months" in sec_md
+          and "indefinite" in dep_txt.lower() and "indefinite" in sec_md.lower()
+          and "does not by itself establish gdpr or dpdp compliance" in dep_txt.lower(),
+          str(stale_ret_docs))
     logout_req_props = schemas.get("LogoutRequest", {}).get("properties", {})
     logout_desc = paths.get("/auth/logout", {}).get("post", {}).get("description", "")
     logout_all_desc = paths.get("/auth/logout-all", {}).get("post", {}).get("description", "")

@@ -741,5 +741,14 @@ class TestDocumentationValidator(unittest.TestCase):
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("5 logout delivery-race states" in f for f in failures))
 
+    def test_detects_inconsistent_brevo_1_12_month_retention_range(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/DEPLOYMENT_AND_OPERATIONS.md",
+                         "configurable `1–24 months`",
+                         "configurable `1–12 months`")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("1-24 months" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()
