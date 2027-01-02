@@ -91,7 +91,7 @@ components:
           type: number
           minimum: 0
           maximum: 100
-          description: 'Percentage of active road segments with footpath_status in (present, absent). Returns 0.00 when total_segments is 0 (UI label: "Data pending").'
+          description: 'Percentage of active road_segments (road_segments.is_active = true AND roads.is_active = true) in the same pilot_area_id with footpath_status IN (present, absent). Inactive segments are excluded from both numerator and denominator; unknown/not_mapped/conflicting are never treated as absent. Returns 0.00 when total_active_segments is 0 (UI label: "Data pending").'
     StreetResponse:
       type: object
       required: [id, pilotAreaId, highwayType]
@@ -324,8 +324,8 @@ components:
       required: [pilotAreaId, totalSegments, mappedFootpathPercentage]
       properties:
         pilotAreaId: { type: string, format: uuid }
-        totalSegments: { type: integer }
-        mappedFootpathPercentage: { type: number }
+        totalSegments: { type: integer, minimum: 0, description: 'Count of active road_segments (road_segments.is_active = true AND roads.is_active = true) in the pilot area.' }
+        mappedFootpathPercentage: { type: number, minimum: 0, maximum: 100, description: 'round((mapped_active_segments / NULLIF(total_active_segments, 0)) * 100, 2) over active segments only; 0.00 when total_active_segments is 0 ("Data pending").' }
     AuditLogResponse:
       type: object
       required: [id, actorId, action, createdAt]
@@ -752,11 +752,11 @@ paths:
       operationId: modListQueue
       tags: [Moderation]
       summary: List moderation queue
-      description: Lists reports filtered by status for moderators.
+      description: Lists non-draft reports filtered by status for moderators. Draft reports remain private to their owners and are never exposed in the moderation queue.
       security: [{ bearerAuth: [] }]
       x-required-roles: [moderator, admin]
       parameters:
-        - { name: status, in: query, schema: { type: string, default: pending, enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn] } }
+        - { name: status, in: query, schema: { type: string, default: pending, enum: [pending, approved, rejected, flagged, resolved, expired, withdrawn] } }
         - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
         - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
       responses:

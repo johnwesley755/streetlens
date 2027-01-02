@@ -30,8 +30,8 @@
 ## 4. Geography (Public — No Login or GPS Required)
 - `GEO-01` `GET /api/v1/areas` -> `200` `PilotAreaResponse[]`
 - `GEO-02` `GET /api/v1/areas/{slug}` -> `200` `PilotAreaResponse`, `404`
-- `GEO-08` `GET /api/v1/areas/{slug}/streets` (`?page=0&size=20&sort=name,asc|name,desc`) -> `200` `PaginatedStreetsResponse`, `404`
-- `GEO-03` `GET /api/v1/streets/search` (`?q=&areaSlug=`) -> `200` `PaginatedStreetsResponse`
+- `GEO-08` `GET /api/v1/areas/{slug}/streets` (`?page=0&size=20&sort=name,asc|name,desc`; `page>=0`, `size 1..50`) -> `200` `PaginatedStreetsResponse`, `404`
+- `GEO-03` `GET /api/v1/streets/search` (`?q=<min 2 chars>&areaSlug=<optional>&page=0&size=20&sort=name,asc|name,desc`; `page>=0`, `size 1..50`) -> `200` `PaginatedStreetsResponse`
 - `GEO-04` `GET /api/v1/streets/nearby` (`?lat=&lon=&radiusM=500`, max `2000`) -> `200` `StreetResponse[]`
 - `GEO-05` `GET /api/v1/streets/{id}` -> `200` `StreetDetailResponse` (includes `pilotAreaName`, `footpathStatus`, `accessibilityStatus`, `wheelchairAccess`, `tactilePaving`, `segments`, `crossings`, `sourceName`, `sourceModifiedAt`, `retrievedAt`, nullable `observedAt`, `freshnessState`, `approvedReports`), `404`
 - `GEO-06` `GET /api/v1/segments/{id}` -> `200` `RoadSegmentResponse`, `404`
@@ -39,7 +39,7 @@
 
 ## 5. Reports (Authenticated; Ownership Enforced)
 - `RPT-01` `POST /api/v1/reports` | Body: `ReportCreateRequest` -> `201` `ReportResponse` (`status: draft`), `401`, `403`
-- `RPT-02` `GET /api/v1/reports/mine` -> `200` `PaginatedReportsResponse`, `401`, `403`
+- `RPT-02` `GET /api/v1/reports/mine` (`?page=0&size=20`; `page>=0`, `size 1..50`) -> `200` `PaginatedReportsResponse`, `401`, `403`
 - `RPT-03` `GET /api/v1/reports/{id}` -> `200` `ReportDetailResponse` (**report owner only**; moderators/admins must use `GET /api/v1/moderation/reports/{id}`), `401`, `403`, `404`
 - `RPT-04` `PATCH /api/v1/reports/{id}` | Body: `ReportUpdateRequest` (`draft` only; `pending` cannot be edited) -> `200` `ReportResponse`, `400`, `401`, `403`, `404`, `409`
 - `RPT-05` `DELETE /api/v1/reports/{id}` (`draft` only; permanently deletes draft — NOT withdrawal) -> `204` (`Draft deleted`), `401`, `403`, `404`, `409`

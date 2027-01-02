@@ -36,6 +36,7 @@ REQUIRED_TABLES = [
 ]
 
 REPORT_STATES = ["draft", "pending", "approved", "rejected", "flagged", "resolved", "expired", "withdrawn"]
+NON_DRAFT_REPORT_STATES = [s for s in REPORT_STATES if s != "draft"]
 
 TYPED_PAGINATION = [
     "PaginatedStreetsResponse", "PaginatedReportsResponse",
@@ -170,30 +171,82 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("GEO-08 /areas/{slug}/streets has sort parameter", "sort" in geo08_params, str(geo08_params))
     pa_schema = schemas.get("PilotAreaResponse", {})
     pa_mfp = pa_schema.get("properties", {}).get("mappedFootpathPercentage", {})
-    check("PilotAreaResponse requires numeric mappedFootpathPercentage (0..100)",
-          "mappedFootpathPercentage" in pa_schema.get("required", []) and pa_mfp.get("type") == "number" and pa_mfp.get("minimum") == 0 and pa_mfp.get("maximum") == 100,
+    pa_mfp_desc = str(pa_mfp.get("description", ""))
+    check("PilotAreaResponse requires numeric mappedFootpathPercentage (0..100) over active segments",
+          "mappedFootpathPercentage" in pa_schema.get("required", [])
+          and pa_mfp.get("type") == "number"
+          and pa_mfp.get("minimum") == 0
+          and pa_mfp.get("maximum") == 100
+          and "road_segments.is_active = true" in pa_mfp_desc
+          and "roads.is_active = true" in pa_mfp_desc
+          and "0.00" in pa_mfp_desc
+          and "Data pending" in pa_mfp_desc,
           str(pa_mfp))
-    expected_query_params = {
-        "/moderation/reports": {"status", "page", "size"},
-        "/reports/mine": {"page", "size"},
-        "/streets/search": {"q", "areaSlug", "page", "size", "sort"},
-        "/admin/collection-runs": {"page", "size"},
-        "/admin/data-quality": {"areaSlug"},
-        "/admin/audit-logs": {"page", "size"},
+    dqm_schema = schemas.get("DataQualityMetricsResponse", {}).get("properties", {})
+    check("DataQualityMetricsResponse constrains totalSegments >= 0 and active mappedFootpathPercentage 0..100",
+          dqm_schema.get("totalSegments", {}).get("minimum") == 0
+          and "is_active = true" in str(dqm_schema.get("totalSegments", {}).get("description", ""))
+          and dqm_schema.get("mappedFootpathPercentage", {}).get("minimum") == 0
+          and dqm_schema.get("mappedFootpathPercentage", {}).get("maximum") == 100
+          and "NULLIF(total_active_segments, 0)" in str(dqm_schema.get("mappedFootpathPercentage", {}).get("description", "")),
+          str(dqm_schema))
+    expected_query_specs = {
+        "/moderation/reports": {
+            "status": {"default": "pending", "enum": NON_DRAFT_REPORT_STATES},
+            "page": {"type": "integer", "default": 0, "minimum": 0},
+            "size": {"type": "integer", "default": 20, "minimum": 1, "maximum": 50},
+        },
+        "/reports/mine": {
+            "page": {"type": "integer", "default": 0, "minimum": 0},
+            "size": {"type": "integer", "default": 20, "minimum": 1, "maximum": 50},
+        },
+        "/streets/search": {
+            "q": {"required": True, "type": "string", "minLength": 2},
+            "areaSlug": {"type": "string"},
+            "page": {"type": "integer", "default": 0, "minimum": 0},
+            "size": {"type": "integer", "default": 20, "minimum": 1, "maximum": 50},
+            "sort": {"type": "string", "default": "name,asc", "enum": ["name,asc", "name,desc"]},
+        },
+        "/admin/collection-runs": {
+            "page": {"type": "integer", "default": 0, "minimum": 0},
+            "size": {"type": "integer", "default": 20, "minimum": 1, "maximum": 50},
+        },
+        "/admin/data-quality": {
+            "areaSlug": {"type": "string"},
+        },
+        "/admin/audit-logs": {
+            "page": {"type": "integer", "default": 0, "minimum": 0},
+            "size": {"type": "integer", "default": 50, "minimum": 1, "maximum": 50},
+        },
     }
-    missing_qp = []
-    for qpath, req_names in expected_query_params.items():
+    qp_issues = []
+    for qpath, param_specs in expected_query_specs.items():
         actual_params = {p.get("name"): p for p in paths.get(qpath, {}).get("get", {}).get("parameters", []) if p.get("in") == "query"}
-        absent = sorted(req_names - set(actual_params.keys()))
-        if absent:
-            missing_qp.append(f"{qpath}: missing {absent}")
+        extra = sorted(set(actual_params.keys()) - set(param_specs.keys()))
+        if extra:
+            qp_issues.append(f"{qpath}: undocumented extra params {extra}")
+        for pname, expected in param_specs.items():
+            if pname not in actual_params:
+                qp_issues.append(f"{qpath}: missing {pname}")
+                continue
+            pobj = actual_params[pname]
+            pschema = pobj.get("schema", {})
+            if expected.get("required") and pobj.get("required") is not True:
+                qp_issues.append(f"{qpath}.{pname}: must be required")
+            for k in ("type", "default", "minimum", "maximum", "minLength", "enum"):
+                if k in expected and pschema.get(k) != expected[k]:
+                    qp_issues.append(f"{qpath}.{pname}.{k}: expected {expected[k]!r}, got {pschema.get(k)!r}")
+    check("Paginated/filtered OpenAPI operations declare required query parameters", len(qp_issues) == 0, str(qp_issues))
     mod_status_enum = set()
     for p in paths.get("/moderation/reports", {}).get("get", {}).get("parameters", []):
         if p.get("name") == "status":
             mod_status_enum = set(p.get("schema", {}).get("enum", []))
-    if mod_status_enum != set(REPORT_STATES):
-        missing_qp.append(f"/moderation/reports status enum={sorted(mod_status_enum)}")
-    check("Paginated/filtered OpenAPI operations declare required query parameters", len(missing_qp) == 0, str(missing_qp))
+    check("GET /moderation/reports excludes draft from status filter while preserving lifecycle",
+          "draft" not in mod_status_enum
+          and mod_status_enum == set(NON_DRAFT_REPORT_STATES)
+          and "draft" in set(report_status_enum)
+          and "draft" in paths.get("/moderation/reports", {}).get("get", {}).get("description", "").lower(),
+          str(sorted(mod_status_enum)))
 
     # --- Database YAML & Markdown Checks ---
     db_ref = yaml.safe_load((root / "docs" / "architecture" / "database-schema-reference.yaml").read_text(encoding="utf-8"))
@@ -332,6 +385,54 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("Mobile UX S-07/S-08/S-09 match OpenAPI & lifecycle", "approvedReports[]" in ux_txt and "ReportDetailResponse" in ux_txt and "wheelchairAccess" in ux_txt and "sourceModifiedAt" in ux_txt and "/reports/{id}/submit" in ux_txt and "/reports/{id}/withdraw" in ux_txt and "GEO-08" in ux_txt)
     check("WEB_ADMIN_SCREEN_SPECIFICATIONS.md has full screen specs (11 screens)", all(k in admin_ux_txt for k in ["Admin Login", "Moderator Dashboard", "Pending Report Queue", "Report Review", "Media Preview", "Collection Run History", "Data Quality Dashboard", "Audit Log Browser", "User Role Management"]))
     check("DATA_QUALITY_RULES separates evidence & freshness with 90/180 thresholds", "90 days" in dq_txt and "180 days" in dq_txt and "Freshness State" in dq_txt and "source_modified_at" in dq_txt and "outdated" not in dq_txt.lower())
+    # Semantic check of active-only mapping coverage formula in DATA_QUALITY_RULES.md
+    cov_section = dq_txt.split("**Mapping Coverage", 1)[1].split("**Crossing Count", 1)[0] if "**Mapping Coverage" in dq_txt and "**Crossing Count" in dq_txt else ""
+    num_match = re.search(r"mapped_active_segments\s*=\s*([^\n`]+)", cov_section)
+    den_match = re.search(r"total_active_segments\s*=\s*([^\n`]+)", cov_section)
+    num_expr = num_match.group(1) if num_match else ""
+    den_expr = den_match.group(1) if den_match else ""
+    check("DATA_QUALITY_RULES active-only mapping coverage formula (numerator, denominator, zero-segment)",
+          "road_segments.is_active = true" in num_expr
+          and "roads.is_active = true" in num_expr
+          and "roads.pilot_area_id = :pilot_area_id" in num_expr
+          and "footpath_status IN ('present', 'absent')" in num_expr
+          and "road_segments.is_active = true" in den_expr
+          and "roads.is_active = true" in den_expr
+          and "roads.pilot_area_id = :pilot_area_id" in den_expr
+          and "NULLIF(total_active_segments, 0)" in cov_section
+          and "0.00" in cov_section
+          and "Data pending" in cov_section
+          and "unknown" in cov_section
+          and "never" in cov_section.lower(),
+          f"num={num_expr!r} den={den_expr!r}")
+    # OpenAPI <-> Markdown API specification parameter parity (defaults, bounds, enums)
+    md_parity_issues = []
+    def _line_for(md_text: str, marker: str) -> str:
+        for ln in md_text.splitlines():
+            if marker in ln:
+                return ln
+        return ""
+    api_checks = [
+        ("GEO-08", _line_for(api_md, "`GEO-08`"), ["page=0", "size=20", "sort=name,asc|name,desc", "page>=0", "size 1..50"]),
+        ("GEO-03", _line_for(api_md, "`GEO-03`"), ["q=<min 2 chars>", "areaSlug=", "page=0", "size=20", "sort=name,asc|name,desc", "page>=0", "size 1..50"]),
+        ("RPT-02", _line_for(api_md, "`RPT-02`"), ["page=0", "size=20", "page>=0", "size 1..50"]),
+        ("MOD-01", _line_for(admin_api_md, "`MOD-01`"), ["status=pending", "page=0", "size=20", "page>=0", "size 1..50", "Non-draft only"]),
+        ("ADM-01", _line_for(admin_api_md, "`ADM-01`"), ["page=0", "size=20", "page>=0", "size 1..50"]),
+        ("ADM-02", _line_for(admin_api_md, "`ADM-02`"), ["areaSlug="]),
+        ("ADM-03", _line_for(admin_api_md, "`ADM-03`"), ["page=0", "size=50", "page>=0", "size 1..50"]),
+    ]
+    for op_label, line, tokens in api_checks:
+        missing_tok = [t for t in tokens if t not in line]
+        if missing_tok:
+            md_parity_issues.append(f"{op_label}: missing {missing_tok}")
+    mod01_line = _line_for(admin_api_md, "`MOD-01`")
+    for s in NON_DRAFT_REPORT_STATES:
+        if s not in mod01_line:
+            md_parity_issues.append(f"MOD-01 missing non-draft state {s}")
+    mod01_enum_m = re.search(r"non-draft only:\s*`([^`]+)`", mod01_line)
+    if not mod01_enum_m or "draft" in mod01_enum_m.group(1).split("\\|"):
+        md_parity_issues.append(f"MOD-01 status enum invalid or includes draft: {mod01_enum_m.group(1) if mod01_enum_m else None}")
+    check("Markdown API specs match OpenAPI query parameters, defaults, bounds, and enums", len(md_parity_issues) == 0, str(md_parity_issues))
     check("DATA_COLLECTION_SPECIFICATION covers all 12 OSM tags, sidewalk:left/right, and idempotency keys", all(tag in dc_txt for tag in ["highway", "footway", "sidewalk", "sidewalk:left", "sidewalk:right", "surface", "width", "kerb", "tactile_paving", "lit", "wheelchair", "crossing", "smoothness", "incline", "source_segment_key", "source_ped_key", "geom_hash12"]))
     check("DATA_COLLECTION_SPECIFICATION scopes segment key by pilot_area_slug & handles collisions",
           "osm:{pilot_area_slug}:{osm_way_id}:seg:{geom_hash12}" in dc_txt and ":c2" in dc_txt and "lexicographically smallest `slug`" in dc_txt)

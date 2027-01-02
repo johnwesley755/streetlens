@@ -30,9 +30,15 @@ Freshness State is calculated **only** from `observed_at` relative to current UT
 ---
 
 ## 3. Defensible Metrics & Formulas
-- **Mapping Coverage (`mappedFootpathPercentage`):**
-  `round((count(road_segments WHERE footpath_status IN ('present', 'absent')) / NULLIF(total_segments, 0)) * 100, 2)`
-  - If `total_segments == 0`, report `0.00` with UI label `"Data pending"`.
+- **Mapping Coverage (`mappedFootpathPercentage` / `data_quality_metrics.mapped_footpath_pct`):**
+  Scoped strictly to **active** `road_segments` inside the same pilot area (`road_segments.is_active = true` joined to `roads` on `roads.id = road_segments.road_id AND roads.pilot_area_id = :pilot_area_id AND roads.is_active = true`):
+  - `total_active_segments = count(road_segments WHERE road_segments.is_active = true AND roads.is_active = true AND roads.pilot_area_id = :pilot_area_id)`
+  - `mapped_active_segments = count(road_segments WHERE road_segments.is_active = true AND roads.is_active = true AND roads.pilot_area_id = :pilot_area_id AND footpath_status IN ('present', 'absent'))`
+  - `mappedFootpathPercentage = round((mapped_active_segments / NULLIF(total_active_segments, 0)) * 100, 2)`
+  - Inactive segments (`is_active = false`) are excluded from **both** numerator and denominator.
+  - Missing or unknown infrastructure tags (`unknown`, `not_mapped`, `conflicting`) are counted in the denominator only and **never** treated as `absent`.
+  - Stored per collection run in `data_quality_metrics` (`total_segments = total_active_segments`, `mapped_footpath_pct = 0.00` when `total_active_segments == 0`).
+  - If `total_active_segments == 0`, return `0.00` with UI label `"Data pending"`.
 - **Crossing Count (`mapped_crossing_count`):** Total active `crossings` rows (`is_active = true`) scoped directly by `pilot_area_id`, including crossings where `road_segment_id IS NULL`. Area ownership is never derived by joining through `roads` or `road_segments`.
 - **Confidence Score / Weighted Reliability:** **Not yet defined.** StreetLens intentionally avoids fabricating arbitrary numerical confidence percentages or weights until field-audit calibration data exists.
 - **Source Precedence:** Currently only `OpenStreetMap` provides baseline infrastructure records while `user_reports` represent temporary/point-in-time conditions kept in a separate layer; automatic cross-source merging is not performed in MVP.

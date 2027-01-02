@@ -371,7 +371,7 @@ class TestDocumentationValidator(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r = self._copy_repo(tmp)
             self._mutate(r, "docs/api/openapi.yaml",
-                         "- { name: status, in: query, schema: { type: string, default: pending, enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn] } }",
+                         "- { name: status, in: query, schema: { type: string, default: pending, enum: [pending, approved, rejected, flagged, resolved, expired, withdrawn] } }",
                          "- { name: removed, in: query, schema: { type: string } }")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("query parameters" in f for f in failures))
@@ -418,6 +418,87 @@ class TestDocumentationValidator(unittest.TestCase):
                          "> Note")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("PRD_COMPLETION_REPORT" in f for f in failures))
+
+    def test_detects_coverage_formula_missing_is_active(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_QUALITY_RULES.md",
+                         "total_active_segments = count(road_segments WHERE road_segments.is_active = true AND roads.is_active = true AND roads.pilot_area_id = :pilot_area_id)",
+                         "total_active_segments = count(road_segments WHERE roads.pilot_area_id = :pilot_area_id)")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("mapping coverage formula" in f for f in failures))
+
+    def test_detects_coverage_formula_wrong_numerator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_QUALITY_RULES.md",
+                         "footpath_status IN ('present', 'absent')",
+                         "footpath_status IN ('present', 'unknown')")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("mapping coverage formula" in f for f in failures))
+
+    def test_detects_coverage_formula_wrong_denominator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_QUALITY_RULES.md",
+                         "total_active_segments = count(road_segments WHERE road_segments.is_active = true AND roads.is_active = true AND roads.pilot_area_id = :pilot_area_id)",
+                         "total_active_segments = count(road_segments WHERE road_segments.is_active = true)")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("mapping coverage formula" in f for f in failures))
+
+    def test_detects_coverage_formula_wrong_zero_segment_behaviour(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_QUALITY_RULES.md",
+                         "If `total_active_segments == 0`, return `0.00` with UI label `\"Data pending\"`.",
+                         "If `total_active_segments == 0`, divide directly.")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("mapping coverage formula" in f for f in failures))
+
+    def test_detects_api_md_missing_search_pagination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/API_SPECIFICATION.md",
+                         "`?q=<min 2 chars>&areaSlug=<optional>&page=0&size=20&sort=name,asc|name,desc`; `page>=0`, `size 1..50`",
+                         "`?q=&areaSlug=`")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("Markdown API specs match OpenAPI" in f for f in failures))
+
+    def test_detects_admin_md_size_default_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/ADMIN_API_SPECIFICATION.md",
+                         "`?status=pending&page=0&size=20`",
+                         "`?status=pending&page=0&size=10`")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("Markdown API specs match OpenAPI" in f for f in failures))
+
+    def test_detects_openapi_undocumented_extra_param_and_wrong_max(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml",
+                         "- { name: areaSlug, in: query, required: false, schema: { type: string } }",
+                         "- { name: areaSlug, in: query, required: false, schema: { type: string } }\n        - { name: rogueFilter, in: query, schema: { type: string } }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("query parameters" in f for f in failures))
+
+    def test_detects_draft_readded_to_moderation_queue_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml",
+                         "enum: [pending, approved, rejected, flagged, resolved, expired, withdrawn]",
+                         "enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn]")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("excludes draft" in f for f in failures))
+
+    def test_detects_draft_removed_from_report_lifecycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml",
+                         "enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn]",
+                         "enum: [pending, approved, rejected, flagged, resolved, expired, withdrawn]")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("all 8 report states" in f for f in failures))
 
 if __name__ == "__main__":
     unittest.main()
