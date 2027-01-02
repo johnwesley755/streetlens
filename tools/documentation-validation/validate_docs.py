@@ -168,6 +168,32 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("OpenAPI includes /reports/{id}/submit (RPT-08) and /reports/{id}/withdraw (RPT-09)", "/reports/{id}/submit" in paths and "/reports/{id}/withdraw" in paths)
     geo08_params = [p.get("name") for p in paths.get("/areas/{slug}/streets", {}).get("get", {}).get("parameters", [])]
     check("GEO-08 /areas/{slug}/streets has sort parameter", "sort" in geo08_params, str(geo08_params))
+    pa_schema = schemas.get("PilotAreaResponse", {})
+    pa_mfp = pa_schema.get("properties", {}).get("mappedFootpathPercentage", {})
+    check("PilotAreaResponse requires numeric mappedFootpathPercentage (0..100)",
+          "mappedFootpathPercentage" in pa_schema.get("required", []) and pa_mfp.get("type") == "number" and pa_mfp.get("minimum") == 0 and pa_mfp.get("maximum") == 100,
+          str(pa_mfp))
+    expected_query_params = {
+        "/moderation/reports": {"status", "page", "size"},
+        "/reports/mine": {"page", "size"},
+        "/streets/search": {"q", "areaSlug", "page", "size", "sort"},
+        "/admin/collection-runs": {"page", "size"},
+        "/admin/data-quality": {"areaSlug"},
+        "/admin/audit-logs": {"page", "size"},
+    }
+    missing_qp = []
+    for qpath, req_names in expected_query_params.items():
+        actual_params = {p.get("name"): p for p in paths.get(qpath, {}).get("get", {}).get("parameters", []) if p.get("in") == "query"}
+        absent = sorted(req_names - set(actual_params.keys()))
+        if absent:
+            missing_qp.append(f"{qpath}: missing {absent}")
+    mod_status_enum = set()
+    for p in paths.get("/moderation/reports", {}).get("get", {}).get("parameters", []):
+        if p.get("name") == "status":
+            mod_status_enum = set(p.get("schema", {}).get("enum", []))
+    if mod_status_enum != set(REPORT_STATES):
+        missing_qp.append(f"/moderation/reports status enum={sorted(mod_status_enum)}")
+    check("Paginated/filtered OpenAPI operations declare required query parameters", len(missing_qp) == 0, str(missing_qp))
 
     # --- Database YAML & Markdown Checks ---
     db_ref = yaml.safe_load((root / "docs" / "architecture" / "database-schema-reference.yaml").read_text(encoding="utf-8"))
@@ -332,6 +358,19 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           "UNIQUE (pilot_area_id, osm_way_id)" in (root / ".agent" / "skills" / "streetlens-neon-postgres" / "SKILL.md").read_text(encoding="utf-8"))
     check("DATA_COLLECTION_SPECIFICATION normalizes wheelchair=limited to unknown (not conflicting)", "limited` -> `wheelchair_access='limited'`, `accessibility_status='unknown'`" in dc_txt and "limited` -> `conflicting`" not in dc_txt)
     check("Auth permission matrix marks GET /reports/{id} owner-only for moderators/admins", "Owner only (use `MOD-02` for review)" in auth_md)
+    check("SECURITY_ARCHITECTURE keeps RPT-03 owner-only and routes moderator review through MOD-02",
+          "GET /api/v1/reports/{id}" in sec_md and "owner-only" in sec_md.lower() and "GET /api/v1/moderation/reports/{id}" in sec_md and "MOD-02" in sec_md and "unless the caller holds" not in sec_md.lower())
+    crossing_metric_match = re.search(r"Crossing Count \(`mapped_crossing_count`\):\*\*([^\n]+)", dq_txt)
+    crossing_metric_line = crossing_metric_match.group(1) if crossing_metric_match else ""
+    check("DATA_QUALITY_RULES mapped_crossing_count uses direct pilot_area_id and is_active = true",
+          bool(crossing_metric_line) and "is_active = true" in crossing_metric_line and "pilot_area_id" in crossing_metric_line and "road_segment_id IS NULL" in crossing_metric_line and "associated with roads" not in crossing_metric_line.lower(),
+          crossing_metric_line)
+    roadmap_txt = (root / "docs" / "implementation" / "IMPLEMENTATION_ROADMAP.md").read_text(encoding="utf-8")
+    check("IMPLEMENTATION_ROADMAP references SEC-01..SEC-13 and keeps Phase 3 blocked",
+          "SEC-01" in roadmap_txt and "SEC-13" in roadmap_txt and "SEC-08" not in roadmap_txt and "Phase 3" in roadmap_txt and "BLOCKED" in roadmap_txt)
+    prd_report_txt = (root / "docs" / "implementation" / "PRD_COMPLETION_REPORT.md").read_text(encoding="utf-8")
+    check("PRD_COMPLETION_REPORT carries explicit HISTORICAL / SUPERSEDED notice",
+          "HISTORICAL / SUPERSEDED (NON-AUTHORITATIVE)" in prd_report_txt and "Firebase" in prd_report_txt and "Neon PostgreSQL" in prd_report_txt)
 
     # --- Legacy Architecture Prohibition ---
     active_stack_docs = [

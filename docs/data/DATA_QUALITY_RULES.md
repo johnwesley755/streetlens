@@ -33,7 +33,7 @@ Freshness State is calculated **only** from `observed_at` relative to current UT
 - **Mapping Coverage (`mappedFootpathPercentage`):**
   `round((count(road_segments WHERE footpath_status IN ('present', 'absent')) / NULLIF(total_segments, 0)) * 100, 2)`
   - If `total_segments == 0`, report `0.00` with UI label `"Data pending"`.
-- **Crossing Count (`mapped_crossing_count`):** Total `crossings` rows associated with roads inside the pilot area.
+- **Crossing Count (`mapped_crossing_count`):** Total active `crossings` rows (`is_active = true`) scoped directly by `pilot_area_id`, including crossings where `road_segment_id IS NULL`. Area ownership is never derived by joining through `roads` or `road_segments`.
 - **Confidence Score / Weighted Reliability:** **Not yet defined.** StreetLens intentionally avoids fabricating arbitrary numerical confidence percentages or weights until field-audit calibration data exists.
 - **Source Precedence:** Currently only `OpenStreetMap` provides baseline infrastructure records while `user_reports` represent temporary/point-in-time conditions kept in a separate layer; automatic cross-source merging is not performed in MVP.
 

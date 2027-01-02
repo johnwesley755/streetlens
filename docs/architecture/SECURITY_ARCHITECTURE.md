@@ -10,7 +10,7 @@
    - PostgreSQL `user_roles` is the **sole authorization authority**. JWT role claims must never be used for Spring Security authorization.
    - All protected endpoints require `Authorization: Bearer <ACCESS_TOKEN>`.
    - Return `401 Unauthorized` for missing/invalid/expired tokens, `403 Forbidden` for insufficient role/ownership, `409 Conflict` for invalid report state transitions.
-   - Every user-owned resource (`user_reports`, `report_media`) enforces `user_id = principal.id` server-side unless the caller holds `moderator` or `admin` (for read-only review).
+   - Every user-owned resource (`user_reports`, `report_media`) enforces `user_id = principal.id` server-side. `GET /api/v1/reports/{id}` (`RPT-03`) is strictly owner-only — moderators and administrators must not bypass this owner-only endpoint. Moderator/admin read-only review occurs exclusively through `GET /api/v1/moderation/reports/{id}` (`MOD-02`), authorized server-side via PostgreSQL `user_roles`.
 4. **Cloudinary Media Security:**
    - Backend-signed direct upload; `POST /api/v1/reports/{id}/media/sign` verifies ownership and `draft` status before signing.
    - On `POST /api/v1/reports/{id}/media`, Flutter sends **only** `cloudinaryPublicId`; Spring Boot independently fetches and verifies asset existence, folder/context ownership, resource type, MIME/format (`JPEG`/`PNG`/`WebP`), size (<= 5 MB), and count (<= 3) via Cloudinary server-side credentials.

@@ -1,6 +1,6 @@
 # StreetLens — Implementation Roadmap (Phase 2)
 
-1. **M1:** Architecture & Specification Approval (Phase 2.3 complete — awaiting product-owner approval; Phase 3 blocked)
+1. **M1:** Architecture & Specification Approval (Documentation and agent-skills phase awaiting closure sign-off — **Phase 3 remains BLOCKED pending explicit product-owner approval; no implementation has started**)
 2. **M2:** Repository & Dev Environment (`.env.example`, Docker/Neon connection)
 3. **M3:** Neon Database & PostGIS Verification
 4. **M4:** Spring Boot 3.x Foundation (`apps/backend`, `/health`, `/ready`, `/config`)
@@ -21,5 +21,5 @@
 19. **M19:** User Reports & Profile (`/reports/mine`, `/users/me`)
 20. **M20:** Admin Moderation (`apps/admin`, `/moderation/*`, `/admin/*`)
 21. **M21:** Offline Handling & Caching
-22. **M22:** Security Testing (`SEC-01`..`SEC-08`)
+22. **M22:** Security Testing (`SEC-01`..`SEC-13`)
 23. **M23:** Deployment & Monitoring

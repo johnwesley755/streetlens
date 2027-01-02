@@ -1,5 +1,8 @@
 # StreetLens — PRD & Documentation Completion Report
 
+> **HISTORICAL / SUPERSEDED (NON-AUTHORITATIVE)**  
+> This early snapshot is preserved strictly for historical traceability and does **not** reflect the active StreetLens architecture. Specifically, its `Supabase Auth` and `Supabase Free Tier` references are **superseded** by the approved **Firebase Authentication (Google Sign-In) + backend Email OTP + RS256 Application JWT** and **Neon PostgreSQL + PostGIS** architecture documented in `AGENTS.md`, `docs/architecture/TECH_STACK_AND_AUTH_DECISIONS.md`, and `docs/api/openapi.yaml`.
+
 **Date:** 2027-01-01  
 **Status:** Documentation Package Complete (Ready for Milestone 2)
 

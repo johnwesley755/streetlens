@@ -358,5 +358,66 @@ class TestDocumentationValidator(unittest.TestCase):
         corner_touch = LineString([(1.0, 1.0), (2.0, 2.0)])
         self.assertIsInstance(corner_touch.intersection(pilot_area_polygon), Point)
 
+    def test_detects_missing_pilot_area_mapped_footpath_percentage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml",
+                         "required: [id, slug, name, city, isActive, mappedFootpathPercentage]",
+                         "required: [id, slug, name, city, isActive]")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("PilotAreaResponse" in f for f in failures))
+
+    def test_detects_missing_moderation_query_params(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml",
+                         "- { name: status, in: query, schema: { type: string, default: pending, enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn] } }",
+                         "- { name: removed, in: query, schema: { type: string } }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("query parameters" in f for f in failures))
+
+    def test_detects_missing_admin_query_params(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/api/openapi.yaml",
+                         "- { name: areaSlug, in: query, required: false, schema: { type: string } }",
+                         "- { name: removed, in: query, required: false, schema: { type: string } }")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("query parameters" in f for f in failures))
+
+    def test_detects_ambiguous_security_architecture_owner_bypass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/architecture/SECURITY_ARCHITECTURE.md",
+                         "moderators and administrators must not bypass this owner-only endpoint. Moderator/admin read-only review occurs exclusively through `GET /api/v1/moderation/reports/{id}` (`MOD-02`)",
+                         "unless the caller holds `moderator` or `admin`")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("SECURITY_ARCHITECTURE" in f for f in failures))
+
+    def test_detects_wrong_mapped_crossing_count_definition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/data/DATA_QUALITY_RULES.md",
+                         "Total active `crossings` rows (`is_active = true`) scoped directly by `pilot_area_id`, including crossings where `road_segment_id IS NULL`. Area ownership is never derived by joining through `roads` or `road_segments`.",
+                         "Total `crossings` rows associated with roads inside the pilot area.")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("mapped_crossing_count" in f for f in failures))
+
+    def test_detects_stale_sec08_in_implementation_roadmap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/implementation/IMPLEMENTATION_ROADMAP.md", "`SEC-01`..`SEC-13`", "`SEC-01`..`SEC-08`")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("IMPLEMENTATION_ROADMAP" in f for f in failures))
+
+    def test_detects_missing_superseded_notice_in_prd_completion_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "docs/implementation/PRD_COMPLETION_REPORT.md",
+                         "> **HISTORICAL / SUPERSEDED (NON-AUTHORITATIVE)**",
+                         "> Note")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("PRD_COMPLETION_REPORT" in f for f in failures))
+
 if __name__ == "__main__":
     unittest.main()

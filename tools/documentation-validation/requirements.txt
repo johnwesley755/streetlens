@@ -2,7 +2,7 @@
 # Repository Python baseline: 3.11+ (validate_docs.py uses Python 3.9+ type-annotation syntax).
 # Tested environments on Python 3.13.5:
 #   - Minimum pinned (clean venv): PyYAML 6.0.2, shapely 2.0.6 (numpy 2.6.0 transitive dependency)
-#   - Current default environment: PyYAML 6.0.2, shapely 2.1.2
+#   - Current default environment: PyYAML 6.0.2, shapely 2.1.2 (numpy 1.26.4 transitive dependency)
 # test_validate_docs.py uses geometry instance .intersection() methods.
 # Older releases (e.g. Shapely 1.8.x) and Python < 3.13 have NOT been tested here.
 PyYAML>=6.0.2

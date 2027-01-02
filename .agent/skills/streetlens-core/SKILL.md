@@ -42,7 +42,7 @@ Keep every StreetLens decision anchored to the product vision, MVP boundaries, d
 - Out-of-pilot coordinates must produce explicit out-of-area feedback, not empty crashes.
 
 ## Testing & Validation Requirements
-- Documentation phase: `python tools\documentation-validation\validate_docs.py`.
+- Documentation phase: `python -m pip install -r tools/documentation-validation/requirements.txt`, then `python tools/documentation-validation/validate_docs.py`.
 - Verify every requirement maps cleanly in `docs/product/REQUIREMENT_TRACEABILITY_MATRIX.md`.
 
 ## Completion Checklist

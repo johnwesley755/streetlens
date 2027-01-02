@@ -31,7 +31,7 @@ Keep `docs/api/openapi.yaml` as the single canonical API contract synchronized 1
 1. Update `docs/api/openapi.yaml` first.
 2. Update `API_SPECIFICATION.md` and/or `ADMIN_API_SPECIFICATION.md` to match 1:1.
 3. Update affected mobile/admin screen specs and `REQUIREMENT_TRACEABILITY_MATRIX.md`.
-4. Run `python tools\documentation-validation\validate_docs.py` and `python -m unittest discover -s tools\documentation-validation -v`.
+4. Run `python -m pip install -r tools/documentation-validation/requirements.txt`, then `python tools/documentation-validation/validate_docs.py` and `python -m unittest discover -s tools/documentation-validation -v`.
 
 ## Security & Privacy Constraints
 - Every protected operation must declare `security: [{ bearerAuth: [] }]`, `x-required-roles`, `401`, and `403`.

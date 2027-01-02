@@ -47,7 +47,7 @@ Maintain the canonical 19-table relational + PostGIS schema with strict integrit
 - `user_reports.status` must include `'draft'` and `'withdrawn'`.
 
 ## Testing & Validation Requirements
-- Documentation phase: `python tools\documentation-validation\validate_docs.py`.
+- Documentation phase: `python -m pip install -r tools/documentation-validation/requirements.txt`, then `python tools/documentation-validation/validate_docs.py`.
 - Post-approval: Flyway clean-migrate tests, constraint tests, `ST_IsValid` checks, and spatial query tests.
 
 ## Completion Checklist

@@ -80,13 +80,18 @@ components:
         preferredAreaId: { type: string, format: uuid }
     PilotAreaResponse:
       type: object
-      required: [id, slug, name, city, isActive]
+      required: [id, slug, name, city, isActive, mappedFootpathPercentage]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
         name: { type: string }
         city: { type: string }
         isActive: { type: boolean }
+        mappedFootpathPercentage:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: 'Percentage of active road segments with footpath_status in (present, absent). Returns 0.00 when total_segments is 0 (UI label: "Data pending").'
     StreetResponse:
       type: object
       required: [id, pilotAreaId, highwayType]
@@ -562,6 +567,9 @@ paths:
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 2 } }
         - { name: areaSlug, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
+        - { name: sort, in: query, schema: { type: string, default: 'name,asc', enum: ['name,asc', 'name,desc'] } }
       responses:
         '200': { description: Search results, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedStreetsResponse' } } } }
   /streets/nearby:
@@ -642,6 +650,9 @@ paths:
       description: Returns paginated reports owned by the authenticated user.
       security: [{ bearerAuth: [] }]
       x-required-roles: [user, moderator, admin]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
       responses:
         '200': { description: Own reports, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedReportsResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -744,6 +755,10 @@ paths:
       description: Lists reports filtered by status for moderators.
       security: [{ bearerAuth: [] }]
       x-required-roles: [moderator, admin]
+      parameters:
+        - { name: status, in: query, schema: { type: string, default: pending, enum: [draft, pending, approved, rejected, flagged, resolved, expired, withdrawn] } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
       responses:
         '200': { description: Queue, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedModerationReportsResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -846,6 +861,9 @@ paths:
       description: Returns Python OSM pipeline execution history.
       security: [{ bearerAuth: [] }]
       x-required-roles: [admin]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
       responses:
         '200': { description: Collection runs, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedCollectionRunsResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -858,6 +876,8 @@ paths:
       description: Returns coverage and freshness metrics per pilot area.
       security: [{ bearerAuth: [] }]
       x-required-roles: [admin]
+      parameters:
+        - { name: areaSlug, in: query, required: false, schema: { type: string } }
       responses:
         '200': { description: Data quality, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DataQualityMetricsResponse' } } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -870,6 +890,9 @@ paths:
       description: Returns immutable administrative and moderation audit logs.
       security: [{ bearerAuth: [] }]
       x-required-roles: [admin]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 50 } }
       responses:
         '200': { description: Audit logs, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedAuditLogsResponse' } } } }
         '401': { description: Unauthorized, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

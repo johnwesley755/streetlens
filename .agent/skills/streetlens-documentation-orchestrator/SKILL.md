@@ -38,7 +38,7 @@ Keep all StreetLens documentation, contracts, and the 13 authoritative skills in
 3. Build a cross-document gap list across product, UX, API, database, security, data pipeline, testing, and skills.
 4. Resolve contradictions at the authoritative source first, then propagate to dependent specs.
 5. Strengthen `tools/documentation-validation/validate_docs.py` and mutation tests in `test_validate_docs.py`.
-6. Execute `python tools\documentation-validation\validate_docs.py` and `python -m unittest discover -s tools\documentation-validation -v`.
+6. Execute `python -m pip install -r tools/documentation-validation/requirements.txt`, then `python tools/documentation-validation/validate_docs.py` and `python -m unittest discover -s tools/documentation-validation -v`.
 7. Inspect final `git diff` to confirm zero application code was added.
 8. Emit a single consolidated report with honest verification results and remaining external checks.
 
@@ -51,8 +51,9 @@ Keep all StreetLens documentation, contracts, and the 13 authoritative skills in
 - Unavailable external validator (e.g., Redocly CLI or `pytest`) -> disclose explicitly without fabricating results.
 
 ## Testing & Validation Requirements
-- `python tools\documentation-validation\validate_docs.py` (must exit `0`).
-- `python -m unittest discover -s tools\documentation-validation -v` (must pass all clean + mutation tests).
+- `python -m pip install -r tools/documentation-validation/requirements.txt` (prerequisites).
+- `python tools/documentation-validation/validate_docs.py` (must exit `0`).
+- `python -m unittest discover -s tools/documentation-validation -v` (must pass all clean + mutation tests).
 
 ## Completion Checklist
 - [ ] All 13 skills in `.agent/skills/` complete and consistent.
