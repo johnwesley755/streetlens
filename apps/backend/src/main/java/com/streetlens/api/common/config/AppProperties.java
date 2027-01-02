@@ -20,6 +20,7 @@ public record AppProperties(
         /**
          * Resolves the explicitly configured Brevo account quota timezone (IANA ZoneId).
          * Fails fast on missing, blank, placeholder, or invalid values (no implicit UTC default).
+         * Intentionally not wired into a startup bean during P3-1 while the Brevo mail module is unimplemented (scheduled for P3-2).
          */
         public ZoneId resolveQuotaZone() {
             if (quotaTimezone == null || quotaTimezone.isBlank()

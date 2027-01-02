@@ -11,6 +11,9 @@ class TestDocumentationValidator(unittest.TestCase):
         shutil.copytree(ROOT / ".agent", tmp_root / ".agent")
         shutil.copy2(ROOT / "AGENTS.md", tmp_root / "AGENTS.md")
         shutil.copy2(ROOT / ".env.example", tmp_root / ".env.example")
+        shutil.copy2(ROOT / ".gitignore", tmp_root / ".gitignore")
+        (tmp_root / "apps" / "backend").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "apps" / "backend" / "pom.xml", tmp_root / "apps" / "backend" / "pom.xml")
         return tmp_root
 
     def _mutate(self, root: Path, rel: str, old: str, new: str):
@@ -749,6 +752,24 @@ class TestDocumentationValidator(unittest.TestCase):
                          "configurable `1–12 months`")
             _, failures = run_validation(r, verbose=False)
             self.assertTrue(any("1-24 months" in f for f in failures))
+
+    def test_detects_missing_failsafe_plugin_in_pom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, "apps/backend/pom.xml",
+                         "maven-failsafe-plugin",
+                         "removed-plugin")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any("maven-failsafe-plugin" in f for f in failures))
+
+    def test_detects_missing_target_ignore_in_gitignore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._copy_repo(tmp)
+            self._mutate(r, ".gitignore",
+                         "target/\napps/backend/target/",
+                         "# removed target ignore")
+            _, failures = run_validation(r, verbose=False)
+            self.assertTrue(any(".gitignore excludes Maven target/" in f for f in failures))
 
 if __name__ == "__main__":
     unittest.main()

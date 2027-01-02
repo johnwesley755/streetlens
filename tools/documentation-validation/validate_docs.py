@@ -737,6 +737,18 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
           and "/reports/{id}/media/{mediaId}" in paths and "delete" in paths["/reports/{id}/media/{mediaId}"]
           and "0.15" in paths.get("/map/geojson", {}).get("get", {}).get("description", ""))
 
+    pom_path = root / "apps" / "backend" / "pom.xml"
+    pom_txt = pom_path.read_text(encoding="utf-8") if pom_path.exists() else ""
+    check("apps/backend/pom.xml configures maven-failsafe-plugin for integration-test and verify",
+          "maven-failsafe-plugin" in pom_txt
+          and "<goal>integration-test</goal>" in pom_txt
+          and "<goal>verify</goal>" in pom_txt)
+
+    gi_path = root / ".gitignore"
+    gi_lines = [ln.strip() for ln in gi_path.read_text(encoding="utf-8").splitlines()] if gi_path.exists() else []
+    check(".gitignore excludes Maven target/ build artifacts",
+          "target/" in gi_lines or "apps/backend/target/" in gi_lines)
+
     print(f"\nTotal checks: {checks} | Failures: {len(failures)}")
     return checks, failures
 
