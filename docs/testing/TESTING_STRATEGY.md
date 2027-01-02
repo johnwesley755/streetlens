@@ -7,8 +7,14 @@
 
 ## 2. Windows PowerShell Test Commands
 ```powershell
-# Spring Boot backend tests
+# Spring Boot unit tests only (Surefire: *Test.java / *Tests.java)
 cd apps\backend; .\mvnw.cmd test
+
+# Spring Boot integration tests only (Failsafe: *IT.java, incl. FlywayMigrationIT on postgis/postgis:16-3.4)
+cd apps\backend; .\mvnw.cmd failsafe:integration-test failsafe:verify
+
+# Spring Boot full verification (unit + package + integration)
+cd apps\backend; .\mvnw.cmd verify
 
 # Flutter mobile tests
 cd apps\mobile; flutter test

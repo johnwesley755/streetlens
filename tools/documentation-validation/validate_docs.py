@@ -719,14 +719,14 @@ def run_validation(root: pathlib.Path = ROOT, verbose: bool = True) -> tuple[int
     check("All 13 skills have valid frontmatter and required sections", len(bad_skills) == 0, str(bad_skills))
 
     agents_txt = (root / "AGENTS.md").read_text(encoding="utf-8")
-    check("AGENTS.md explicitly blocks Phase 3 awaiting product-owner approval", bool(re.search(r"Phase 3\b[^\n]*\bBLOCKED\b", agents_txt)) and "product-owner approval" in agents_txt)
+    check("AGENTS.md explicitly blocks Phase 3 / P3-2+ awaiting product-owner approval", bool(re.search(r"(Phase 3|P3-2)\b[^\n]*\bBLOCKED\b", agents_txt)) and "product-owner approval" in agents_txt)
 
     skill_index_txt = (root / "docs" / "architecture" / "AGENT_SKILL_INDEX.md").read_text(encoding="utf-8")
     indexed_skills = re.findall(r"`(streetlens-[a-z-]+)`", skill_index_txt)
     missing_indexed = sorted(set(s for s in indexed_skills if not (root / ".agent" / "skills" / s / "SKILL.md").exists()))
     check("AGENT_SKILL_INDEX references only existing .agent/skills entries", len(indexed_skills) >= 13 and len(missing_indexed) == 0, str(missing_indexed))
 
-    sql_files = [str(p.relative_to(root)) for p in root.rglob("*.sql")]
+    sql_files = [str(p.relative_to(root)) for p in root.rglob("*.sql") if "target" not in p.parts]
     allowed_backend_sql = all(p.replace("\\", "/").startswith("apps/backend/src/main/resources/db/migration/") for p in sql_files)
     unapproved_dirs = [d for d in ["apps/mobile", "apps/admin", "data-pipeline"] if (root / d).exists()]
     check("Only explicitly approved Phase 3 scope (apps/backend & Flyway migrations) exists",

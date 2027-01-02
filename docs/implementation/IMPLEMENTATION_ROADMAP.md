@@ -1,14 +1,14 @@
 # StreetLens — Implementation Roadmap
 
-> **Current Gate:** Documentation and agent-skill specification updates are validated below. **Phase 3 application implementation has NOT started and remains BLOCKED pending separate explicit product-owner approval.**
+> **Current Gate:** Documentation and agent-skill specifications are validated. Local `apps/backend` P3-1 scaffold and Flyway `V1`..`V6` SQL files exist (commit `a9839c8`, **pending JDK 21 + Maven build/test verification and P3-1 audit review**). **P3-2 and all subsequent implementation (`auth`, business APIs, `apps/mobile`, `apps/admin`, `data-pipeline`, live DB, cloud resources, deployments) remain BLOCKED pending separate explicit product-owner approval.**
 
 ## Phase 2 — Documentation & Specification Closure
-1. **D1:** Final documentation, OpenAPI, DB schema YAML (`V1`..`V6` planned), UX (`S-01`..`S-12`), testing specs, `.env.example`, and all 13 agent skills validated via `validate_docs.py` & `unittest`.
-2. **D2:** **Phase 3 Approval Gate** — explicit product-owner authorization required before creating any application directories, code, SQL migrations, or cloud resources.
+1. **D1:** Final documentation, OpenAPI (`ADM-05`, `RPT-10`, `GEO-07` `0.15 deg` cap), DB schema YAML (`v2.2.0`, 26 tables), UX (`S-01`..`S-12`), testing specs, `.env.example`, and all 13 agent skills validated via `validate_docs.py` & `unittest`.
+2. **D2:** **Phase 3 Approval Gate** — explicit product-owner authorization required per phase before implementing P3-2+, `apps/mobile`, `apps/admin`, `data-pipeline`, or cloud resources.
 
-## Phase 3 — Application Development Roadmap (BLOCKED — Post-Approval Only)
-1. **M2–M5:** Dev environment, Neon PostgreSQL + PostGIS verification, Spring Boot 3.x foundation (`apps/backend`), Flyway `V1`..`V6` migrations (`ddl-auto=validate`).
-2. **M6–M8:** Firebase Admin SDK (`firebase-exchange`), Brevo Transactional Email API (`EmailProvider`, bounded sync OTP, `email_daily_usage` quota ledger), RS256 App JWT & refresh rotation.
+## Phase 3 — Application Development Roadmap (P3-1 Scaffold Exists; P3-2+ BLOCKED)
+1. **P3-1 (Scaffold exists, unverified at runtime):** Spring Boot 3.4.3 foundation (`apps/backend`), Maven Surefire/Failsafe config, Flyway `V1`..`V6` SQL migrations (`ddl-auto=validate`). **Blocked on JDK 21 + Maven installation for `.\mvnw.cmd verify`.**
+2. **M6–M8 (P3-2 — BLOCKED):** Firebase Admin SDK (`firebase-exchange`), Brevo Transactional Email API (`EmailProvider`, bounded sync OTP, `email_daily_usage` quota ledger), RS256 App JWT & refresh rotation.
 3. **M9–M12:** Flutter foundation (`apps/mobile`), Google Sign-In, central Dio `AuthInterceptor`, guest browsing (`S-01`..`S-07` without login/GPS/push prompt).
 4. **M13–M14:** Independent Python OSM/Overpass pipeline (`data-pipeline/`), `collection_runs`, `data_quality_metrics`.
 5. **M15–M19:** Explore/search/map/street detail, draft-first reporting + Cloudinary signed uploads, `RPT-08`/`RPT-09`, profile & soft-delete cleanup.

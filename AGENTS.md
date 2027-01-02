@@ -1,13 +1,13 @@
 # StreetLens — Master AI Agent Instructions (`AGENTS.md`)
 
-**Status:** Phase 3 **P3-0 / P3-1** (local documentation micro-fixes, `apps/backend` scaffold, and Flyway `V1`..`V6` SQL migrations) **approved by product owner**. Cloud provisioning, deployments, and `apps/mobile`/`apps/admin`/`data-pipeline` remain **BLOCKED** pending separate explicit product-owner approval.  
+**Status:** Local `apps/backend` P3-1 scaffold and Flyway `V1`..`V6` SQL migration files already exist in the repository (commit `a9839c8`, **awaiting JDK 21 runtime/Failsafe verification and P3-1 audit review**). **P3-2 and all subsequent feature implementation (`auth`, business modules, `apps/mobile`, `apps/admin`, `data-pipeline`), live database objects, cloud provisioning, and deployments remain BLOCKED pending separate explicit product-owner approval.**  
 **Rule:** Every AI agent MUST read this file before modifying any documentation or code.
 
 ---
 
 ## 1. Phase 3 Approval Gate (Mandatory)
-- **Local P3-0 / P3-1 is authorized:** creating `apps/backend` (Java 21 + Spring Boot 3.x + Maven Wrapper + Flyway `V1`..`V6` SQL migrations) and applying P3-0 contract/doc fixes (`ADM-05`, `RPT-10`, `GEO-07` `0.15 deg` cap).
-- **Still BLOCKED:** Do NOT create `apps/mobile`, `apps/admin`, `data-pipeline`, live database objects, real credentials, cloud resources, or deployments without separate explicit product-owner approval.
+- **Existing Repository State (Unverified at Runtime):** `apps/backend` (Java 21 + Spring Boot 3.4.3 scaffold + Flyway `V1`..`V6` SQL files) already exists in commit `a9839c8`; do **not** delete it, and do **not** claim runtime/integration tests passed until executed with JDK 21 and Maven (`.\mvnw.cmd verify`).
+- **Blocked Pending Separate Explicit Product-Owner Approval:** Do NOT implement P3-2+ (`auth`, `users`, business APIs, outbox workers), do NOT create `apps/mobile`, `apps/admin`, `data-pipeline`, live database objects, real credentials, cloud resources, or deployments.
 
 ---
 

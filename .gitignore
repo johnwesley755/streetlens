@@ -111,6 +111,10 @@ unlinked_spec.ds
 # Coverage
 coverage/
 
+# Java / Maven build artifacts
+target/
+apps/backend/target/
+
 # Symbols
 app.*.symbols
 

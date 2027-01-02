@@ -2,12 +2,12 @@
 
 Mobile-first street intelligence and pedestrian exploration platform for OMR (Old Mahabalipuram Road), Chennai, Tamil Nadu, India.
 
-**Status:** Documentation and agent-skill specification updates completed and validated. **Phase 3 application implementation remains BLOCKED pending separate explicit product-owner approval.**
+**Status:** Documentation and agent-skill specifications validated (`validate_docs.py` + `unittest`). Local `apps/backend` P3-1 scaffold and Flyway `V1`..`V6` SQL migrations exist in the repository (**pending JDK 21 + Maven build/test verification**; runtime tests have **not** been executed yet). **P3-2 and all subsequent phases (`auth`, business APIs, `apps/mobile`, `apps/admin`, `data-pipeline`), cloud provisioning, and deployments remain BLOCKED pending separate explicit product-owner approval.**
 
 ## Mandatory Technology Stack
 - **Mobile (`apps/mobile`):** Flutter, Dart, Material 3, Riverpod, GoRouter, Dio, `flutter_map`, `flutter_secure_storage`, Firebase Auth (Google Sign-In)
 - **Backend (`apps/backend`):** Java 21 LTS, Spring Boot 3.x (Modular Monolith), Spring Security, Maven, Spring Data JPA, Hibernate, Flyway, `springdoc-openapi`, Firebase Admin SDK
-- **Database:** Neon PostgreSQL + PostGIS (`EPSG:4326`) — *also stores persistent in-app notifications, preferences, device registrations & outboxes (planned `V6`)*
+- **Database:** Neon PostgreSQL + PostGIS (`EPSG:4326`) — *also stores persistent in-app notifications, preferences, device registrations & outboxes (Flyway `V1`..`V6` SQL files exist locally; **not** yet applied to any live database or Testcontainers run)*
 - **Email & Push:** Brevo Transactional REST API (OTP + opt-in lifecycle emails) + existing Firebase project (Google Sign-In & **FCM HTTP v1** push delivery)
 - **Backend Hosting Candidate:** OCI Always Free Ampere A1 (`ap-hyderabad-1` candidate; capacity/card/reclamation apply; Render rejected)
 - **Web Admin (`apps/admin`):** React, Vite, TypeScript (static SPA on Cloudflare Pages)
